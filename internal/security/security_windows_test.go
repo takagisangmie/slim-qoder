@@ -4,6 +4,7 @@ package security
 
 import (
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"unsafe"
@@ -29,6 +30,26 @@ func TestPrivateUserDACL(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	wantSDDL := "D:P(A;;FA;;;" + sid + ")"
+	wantPtr, e := syscall.UTF16PtrFromString(wantSDDL)
+	if e != nil {
+		t.Fatal(e)
+	}
+	var wantSD uintptr
+	ok, _, err := api.NewProc("ConvertStringSecurityDescriptorToSecurityDescriptorW").Call(uintptr(unsafe.Pointer(wantPtr)), 1, uintptr(unsafe.Pointer(&wantSD)), 0)
+	if ok == 0 {
+		t.Fatal(err)
+	}
+	defer syscall.LocalFree(syscall.Handle(wantSD))
+	var wantDesc *uint16
+	var wantLen uint32
+	ok, _, err = api.NewProc("ConvertSecurityDescriptorToStringSecurityDescriptorW").Call(wantSD, 1, 4, uintptr(unsafe.Pointer(&wantDesc)), uintptr(unsafe.Pointer(&wantLen)))
+	if ok == 0 {
+		t.Fatal(err)
+	}
+	want := syscall.UTF16ToString(unsafe.Slice(wantDesc, int(wantLen)))
+	syscall.LocalFree(syscall.Handle(uintptr(unsafe.Pointer(wantDesc))))
+
 	for _, key := range []string{"first-example", "second-example"} {
 		if e = SaveAuth(file, Auth{Provider: "openai", Key: key}); e != nil {
 			t.Fatal(e)
@@ -46,8 +67,8 @@ func TestPrivateUserDACL(t *testing.T) {
 		}
 		actual := syscall.UTF16ToString(unsafe.Slice(desc, int(size)))
 		syscall.LocalFree(syscall.Handle(uintptr(unsafe.Pointer(desc))))
-		if actual != "D:P(A;;FA;;;"+sid+")" {
-			t.Fatal("file must have a protected DACL with just the current user")
+		if actual != want || !strings.HasPrefix(actual, "D:P(") || strings.Count(actual, "(") != 1 {
+			t.Fatalf("protected single-user DACL mismatch: got %q want %q (raw sid %q)", actual, want, sid)
 		}
 	}
 }
