@@ -1,10 +1,12 @@
 bin/
+dist/
 .build/
+.scratch/
 .slim-qoder/
+node_modules/
+*.blob
 *.exe
 *.log
 *.tmp
 .DS_Store
 Thumbs.db
-
-dist/

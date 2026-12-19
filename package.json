@@ -1,0 +1,17 @@
+{
+  "name": "slim-qoder",
+  "version": "1.2.0-slim.2",
+  "private": true,
+  "type": "module",
+  "description": "Zero-telemetry standalone Node 24 SEA build of Qoder CLI",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=24.18.0"
+  },
+  "scripts": {
+    "build:bundle": "node scripts/patch-bundle.mjs",
+    "build:standalone": "node scripts/build-sea.mjs",
+    "build": "node scripts/build-sea.mjs",
+    "test": "node --test tests/offline.test.mjs"
+  }
+}

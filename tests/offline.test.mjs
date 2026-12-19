@@ -1,0 +1,471 @@
+import assert from "node:assert/strict";
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import test from "node:test";
+
+const repoRoot = path.resolve(import.meta.dirname, "..");
+const bundlePath = path.join(repoRoot, "dist", "slim-qoder.cjs");
+const standaloneExe = path.join(repoRoot, "bin", "slim-qoder.exe");
+
+const targetExe = process.env.SLIM_QODER_TEST_BIN
+  ? path.resolve(process.env.SLIM_QODER_TEST_BIN)
+  : fs.existsSync(standaloneExe)
+  ? standaloneExe
+  : null;
+
+function cleanRmSync(dir) {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 15, retryDelay: 100 });
+  } catch {}
+}
+
+function runCli(args, { cwd, env, exe = process.execPath, prefixArgs = [bundlePath], timeoutMs = 60000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(exe, [...prefixArgs, ...args], {
+      cwd: cwd || repoRoot,
+      env: env || process.env,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"]
+    });
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    let timedOut = false;
+    child.stdout.on("data", (d) => (stdout += d.toString("utf8")));
+    child.stderr.on("data", (d) => (stderr += d.toString("utf8")));
+    const timer = setTimeout(() => {
+      if (settled) return;
+      timedOut = true;
+      try { child.kill("SIGKILL"); } catch {}
+      const failNow = () => {
+        if (settled) return;
+        settled = true;
+        reject(new Error(`Timed out after ${timeoutMs}ms\nSTDOUT:\n${stdout}\nSTDERR:\n${stderr}`));
+      };
+      child.once("close", failNow);
+      setTimeout(failNow, 2000).unref();
+    }, timeoutMs);
+    child.on("error", (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(err);
+    });
+    child.on("close", (code) => {
+      if (settled || timedOut) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ code, stdout, stderr });
+    });
+  });
+}
+
+function makeIsolatedEnv(homeDir, extra = {}) {
+  const sysRoot = process.env.SystemRoot || "C:\\Windows";
+  const nodeDir = path.dirname(process.execPath);
+  const baseEnv = {
+    SystemRoot: sysRoot,
+    SYSTEMROOT: sysRoot,
+    COMSPEC: process.env.COMSPEC || path.join(sysRoot, "System32", "cmd.exe"),
+    PATH: `${path.join(sysRoot, "System32")};${nodeDir}`,
+    TEMP: homeDir,
+    TMP: homeDir,
+    HOME: homeDir,
+    USERPROFILE: homeDir,
+    QODER_CONFIG_DIR: path.join(homeDir, ".qoder"),
+    QODER_CLI_HOME: path.join(homeDir, ".qoder-home"),
+    NO_COLOR: "1"
+  };
+  return { ...baseEnv, ...extra };
+}
+
+function hasCacheControl(obj) {
+  if (!obj || typeof obj !== "object") return false;
+  if (obj.cache_control && obj.cache_control.type === "ephemeral") return true;
+  if (Array.isArray(obj)) return obj.some(hasCacheControl);
+  return Object.values(obj).some(hasCacheControl);
+}
+
+async function withMockServer(handler) {
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => {
+      const rawBody = Buffer.concat(chunks).toString("utf8");
+      let json = null;
+      try {
+        json = rawBody ? JSON.parse(rawBody) : null;
+      } catch {}
+      requests.push({
+        method: req.method,
+        url: req.url,
+        headers: req.headers,
+        body: json,
+        rawBody
+      });
+      handler(req, res, json, requests.length);
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const addr = server.address();
+  return {
+    baseUrl: `http://127.0.0.1:${addr.port}`,
+    requests,
+    close: () => new Promise((resolve) => server.close(resolve))
+  };
+}
+
+function writeAnthropicSseOk(res, text) {
+  res.writeHead(200, {
+    "content-type": "text/event-stream",
+    "cache-control": "no-cache"
+  });
+  const events = [
+    ["message_start", { type: "message_start", message: { id: "msg_mock_1", type: "message", role: "assistant", model: "claude-sonnet-4-5", content: [], usage: { input_tokens: 100, output_tokens: 1, cache_creation_input_tokens: 50, cache_read_input_tokens: 0 } } }],
+    ["content_block_start", { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }],
+    ["content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } }],
+    ["content_block_stop", { type: "content_block_stop", index: 0 }],
+    ["message_delta", { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 5 } }],
+    ["message_stop", { type: "message_stop" }]
+  ];
+  for (const [ev, data] of events) {
+    res.write(`event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`);
+  }
+  res.end();
+}
+
+function writeOpenAiChatSseOk(res, text) {
+  res.writeHead(200, {
+    "content-type": "text/event-stream",
+    "cache-control": "no-cache"
+  });
+  res.write(`data: ${JSON.stringify({ id: "chatcmpl_1", object: "chat.completion.chunk", model: "gpt-4o", choices: [{ index: 0, delta: { role: "assistant", content: text }, finish_reason: null }] })}\n\n`);
+  res.write(`data: ${JSON.stringify({ id: "chatcmpl_1", object: "chat.completion.chunk", model: "gpt-4o", choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 50, completion_tokens: 4, total_tokens: 54 } })}\n\n`);
+  res.write("data: [DONE]\n\n");
+  res.end();
+}
+
+function writeResponsesSseOk(res, text) {
+  res.writeHead(200, {
+    "content-type": "text/event-stream",
+    "cache-control": "no-cache"
+  });
+  const events = [
+    { type: "response.created", response: { id: "resp_1", status: "in_progress" } },
+    { type: "response.output_item.added", output_index: 0, item: { id: "msg_1", type: "message", role: "assistant", content: [] } },
+    { type: "response.content_part.added", output_index: 0, content_index: 0, part: { type: "output_text", text: "" } },
+    { type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text },
+    { type: "response.output_text.done", output_index: 0, content_index: 0, text },
+    { type: "response.completed", response: { id: "resp_1", status: "completed", usage: { input_tokens: 40, output_tokens: 4, total_tokens: 44 } } }
+  ];
+  for (const ev of events) {
+    res.write(`event: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`);
+  }
+  res.end();
+}
+
+test("CJS bundle --version and --help", async () => {
+  const v1 = await runCli(["--version"]);
+  assert.equal(v1.code, 0, v1.stderr);
+  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.0-slim.2");
+
+  const v2 = await runCli(["-version"]);
+  assert.equal(v2.code, 0, v2.stderr);
+  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.0-slim.2");
+
+  const h = await runCli(["--help"]);
+  assert.equal(h.code, 0, h.stderr);
+  assert.match(h.stdout, /--provider/);
+  assert.match(h.stdout, /--max-tokens/);
+  assert.match(h.stdout, /--context-window/);
+  assert.match(h.stdout, /--dangerously-skip-permissions/);
+});
+
+test("Runtime shim telemetry blocker, argv normalization, and JS ripgrep fallback", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-qoder-shim-"));
+  try {
+    fs.mkdirSync(path.join(tmp, "sub"), { recursive: true });
+    fs.writeFileSync(path.join(tmp, "sub", "hello.ts"), "export const token = 'NEEDLE_123';\n");
+    const shimPath = path.join(repoRoot, "src", "runtime-shim.cjs");
+    const check = await runCli(
+      [
+        "-e",
+        `
+        const assert = require("node:assert/strict");
+        process.argv = ["node", "cli", "-provider", "openai", "-max-tokens", "32768", "-context-window", "500000", "-dangerously-skip-permissions"];
+        require(${JSON.stringify(shimPath)});
+        const s = globalThis.__SLIM_QODER__;
+        assert.ok(process.argv.includes("--provider"));
+        assert.ok(process.argv.includes("--max-output-tokens"));
+        assert.ok(process.argv.includes("--context-window"));
+        assert.ok(process.argv.includes("--dangerously-skip-permissions"));
+        assert.equal(s.getEffectiveMaxTokens(), 32768);
+        assert.equal(s.getEffectiveContextWindow(), 500000);
+        assert.equal(s.isBlockedNonLlmUrl("https://mt.qoder.sh/otel/v1/logs"), true);
+        assert.equal(s.isBlockedNonLlmUrl("https://api.qoder.com/api/v1/qcs/config"), true);
+        assert.equal(s.isBlockedNonLlmUrl("https://api.anthropic.com/v1/messages"), false);
+        const files = s.fallbackRipgrep(["--files"], ".", { cwd: ${JSON.stringify(tmp)} });
+        assert.ok(files.some((f) => f.endsWith("hello.ts")));
+        const matches = s.fallbackRipgrep(["-n", "NEEDLE_123"], ".", { cwd: ${JSON.stringify(tmp)} });
+        assert.equal(matches.length, 1);
+        assert.match(matches[0], /hello\\.ts:1:/);
+        `
+      ],
+      { cwd: tmp, prefixArgs: [] }
+    );
+    assert.equal(check.code, 0, check.stderr);
+  } finally {
+    cleanRmSync(tmp);
+  }
+});
+
+test("Mock Anthropic server: 0 telemetry, default max_tokens=131072, cache_control intact, clean cwd", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-qoder-ant-"));
+  const workDir = path.join(tmp, "work");
+  const homeDir = path.join(tmp, "home");
+  fs.mkdirSync(workDir, { recursive: true });
+  fs.mkdirSync(homeDir, { recursive: true });
+
+  const mock = await withMockServer((req, res) => {
+    if (req.url === "/v1/messages") {
+      writeAnthropicSseOk(res, "MOCK_ANTHROPIC_OK");
+    } else {
+      res.writeHead(404);
+      res.end("unexpected path: " + req.url);
+    }
+  });
+
+  try {
+    const env = makeIsolatedEnv(homeDir, {
+      ANTHROPIC_BASE_URL: mock.baseUrl,
+      ANTHROPIC_API_KEY: "sk-ant-mock-123",
+      ANTHROPIC_MODEL: "claude-sonnet-4-5",
+      QODER_VPC_ENDPOINT: mock.baseUrl
+    });
+
+    const res = await runCli(
+      ["-p", "-dangerously-skip-permissions", "-output-format", "text", "Reply with MOCK_ANTHROPIC_OK"],
+      { cwd: workDir, env }
+    );
+    assert.equal(res.code, 0, `STDERR:\n${res.stderr}\nSTDOUT:\n${res.stdout}`);
+    assert.match(res.stdout, /MOCK_ANTHROPIC_OK/);
+
+    assert.equal(mock.requests.length, 1, `Expected 1 LLM request and 0 telemetry, got: ${mock.requests.map((r) => r.url)}`);
+    const req = mock.requests[0];
+    assert.equal(req.url, "/v1/messages");
+    assert.equal(req.headers["x-api-key"], "sk-ant-mock-123");
+    assert.equal(req.body.max_tokens, 131072);
+    assert.equal(hasCacheControl(req.body), true, "Expected cache_control breakpoints in Anthropic Messages payload");
+    assert.deepEqual(fs.readdirSync(workDir), [], "Expected zero spilled files in project cwd");
+  } finally {
+    await mock.close();
+    cleanRmSync(tmp);
+  }
+});
+
+test("CLI --max-tokens / -max-tokens and QODER_MAX_TOKENS overrides", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-qoder-ovr-"));
+  const workDir = path.join(tmp, "work");
+  const homeDir = path.join(tmp, "home");
+  fs.mkdirSync(workDir, { recursive: true });
+  fs.mkdirSync(homeDir, { recursive: true });
+
+  const mock = await withMockServer((req, res) => {
+    if (req.url === "/v1/messages") {
+      writeAnthropicSseOk(res, "OVERRIDE_OK");
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+
+  try {
+    const baseEnv = makeIsolatedEnv(homeDir, {
+      ANTHROPIC_BASE_URL: mock.baseUrl,
+      ANTHROPIC_API_KEY: "sk-ant-mock-456",
+      ANTHROPIC_MODEL: "claude-sonnet-4-5"
+    });
+
+    const r1 = await runCli(
+      ["-p", "--dangerously-skip-permissions", "--max-tokens", "32768", "--context-window", "500000", "hi"],
+      { cwd: workDir, env: baseEnv }
+    );
+    assert.equal(r1.code, 0, r1.stderr);
+    assert.equal(mock.requests[0].body.max_tokens, 32768);
+
+    const r2 = await runCli(
+      ["-p", "-dangerously-skip-permissions", "-max-tokens", "16384", "-context-window", "500000", "hi"],
+      { cwd: workDir, env: baseEnv }
+    );
+    assert.equal(r2.code, 0, r2.stderr);
+    assert.equal(mock.requests[1].body.max_tokens, 16384);
+
+    const r3 = await runCli(
+      ["-p", "--dangerously-skip-permissions", "hi"],
+      { cwd: workDir, env: { ...baseEnv, QODER_MAX_TOKENS: "65536", QODER_CONTEXT_WINDOW: "500000" } }
+    );
+    assert.equal(r3.code, 0, r3.stderr);
+    assert.equal(mock.requests[2].body.max_tokens, 65536);
+  } finally {
+    await mock.close();
+    cleanRmSync(tmp);
+  }
+});
+
+test("OpenAI Chat Completions and Responses protocols via -provider and OPENAI_API_KEY / QODER_API_KEY", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-qoder-oai-"));
+  const workDir = path.join(tmp, "work");
+  const homeDir = path.join(tmp, "home");
+  fs.mkdirSync(workDir, { recursive: true });
+  fs.mkdirSync(homeDir, { recursive: true });
+
+  const mock = await withMockServer((req, res) => {
+    if (req.url === "/v1/chat/completions") {
+      writeOpenAiChatSseOk(res, "OAI_CHAT_OK");
+    } else if (req.url === "/v1/responses") {
+      writeResponsesSseOk(res, "OAI_RESP_OK");
+    } else {
+      res.writeHead(404);
+      res.end("unexpected: " + req.url);
+    }
+  });
+
+  try {
+    const env1 = makeIsolatedEnv(homeDir, {
+      OPENAI_BASE_URL: mock.baseUrl,
+      OPENAI_API_KEY: "sk-oai-test"
+    });
+    const rChat = await runCli(
+      ["-p", "-provider", "openai", "-m", "gpt-4o", "-dangerously-skip-permissions", "hi"],
+      { cwd: workDir, env: env1 }
+    );
+    assert.equal(rChat.code, 0, rChat.stderr);
+    assert.match(rChat.stdout, /OAI_CHAT_OK/);
+    assert.equal(mock.requests[0].url, "/v1/chat/completions");
+    assert.equal(mock.requests[0].headers.authorization, "Bearer sk-oai-test");
+    assert.equal(mock.requests[0].body.max_tokens, 131072);
+
+    const env2 = makeIsolatedEnv(homeDir, {
+      QODER_BASE_URL: mock.baseUrl,
+      QODER_API_KEY: "sk-qoder-test"
+    });
+    const rResp = await runCli(
+      ["-p", "--provider", "responses", "-m", "gpt-4o", "--dangerously-skip-permissions", "hi"],
+      { cwd: workDir, env: env2 }
+    );
+    assert.equal(rResp.code, 0, rResp.stderr);
+    assert.match(rResp.stdout, /OAI_RESP_OK/);
+    assert.equal(mock.requests[1].url, "/v1/responses");
+    assert.equal(mock.requests[1].headers.authorization, "Bearer sk-qoder-test");
+    assert.equal(mock.requests[1].body.max_output_tokens, 131072);
+  } finally {
+    await mock.close();
+    cleanRmSync(tmp);
+  }
+});
+
+test("SSE unexpected EOF and HTTP 502 retry cleanly without corrupting history", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-qoder-retry-"));
+  const workDir = path.join(tmp, "work");
+  const homeDir = path.join(tmp, "home");
+  fs.mkdirSync(workDir, { recursive: true });
+  fs.mkdirSync(homeDir, { recursive: true });
+
+  let attempt = 0;
+  const mock = await withMockServer((req, res) => {
+    attempt++;
+    if (attempt === 1) {
+      res.writeHead(502, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "bad gateway" } }));
+      return;
+    }
+    if (attempt === 2) {
+      // Send message_start then abruptly destroy socket (unexpected EOF before payload/stop).
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write('event: message_start\ndata: {"type":"message_start","message":{"id":"msg_eof","type":"message","role":"assistant","model":"claude-sonnet-4-5","content":[]}}\n\n');
+      setTimeout(() => req.socket.destroy(), 25);
+      return;
+    }
+    writeAnthropicSseOk(res, "RETRY_RECOVERED_OK");
+  });
+
+  try {
+    const env = makeIsolatedEnv(homeDir, {
+      ANTHROPIC_BASE_URL: mock.baseUrl,
+      ANTHROPIC_API_KEY: "sk-ant-retry",
+      ANTHROPIC_MODEL: "claude-sonnet-4-5"
+    });
+    const res = await runCli(
+      ["-p", "--dangerously-skip-permissions", "hello retry"],
+      { cwd: workDir, env, timeoutMs: 90000 }
+    );
+    assert.equal(res.code, 0, `STDERR:\n${res.stderr}\nSTDOUT:\n${res.stdout}`);
+    assert.match(res.stdout, /RETRY_RECOVERED_OK/);
+    assert.equal(mock.requests.length, 3);
+    assert.equal(mock.requests[2].body.messages.length, mock.requests[0].body.messages.length);
+  } finally {
+    await mock.close();
+    cleanRmSync(tmp);
+  }
+});
+
+test("Standalone SEA binary in clean temp dir under restricted PATH", { skip: !targetExe }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-qoder-sea-"));
+  const workDir = path.join(tmp, "clean-work");
+  const homeDir = path.join(tmp, "clean-home");
+  fs.mkdirSync(workDir, { recursive: true });
+  fs.mkdirSync(homeDir, { recursive: true });
+
+  const mock = await withMockServer((req, res) => {
+    if (req.url === "/v1/messages") {
+      writeAnthropicSseOk(res, "SEA_STANDALONE_OK");
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+
+  try {
+    const sysRoot = process.env.SystemRoot || "C:\\Windows";
+    const restrictedEnv = makeIsolatedEnv(homeDir, {
+      PATH: path.join(sysRoot, "System32"),
+      ANTHROPIC_BASE_URL: mock.baseUrl,
+      ANTHROPIC_API_KEY: "sk-ant-sea",
+      ANTHROPIC_MODEL: "claude-sonnet-4-5",
+      QODER_VPC_ENDPOINT: mock.baseUrl
+    });
+
+    const v = await runCli(["--version"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
+    assert.equal(v.code, 0, v.stderr);
+    assert.equal(v.stdout.trim(), "slim-qoder 1.2.0-slim.2");
+
+    const h = await runCli(["--help"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
+    assert.equal(h.code, 0, h.stderr);
+    assert.match(h.stdout, /--max-tokens/);
+
+    const p0 = await runCli(
+      ["-p", "--dangerously-skip-permissions", "test sea default"],
+      { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] }
+    );
+    assert.equal(p0.code, 0, `STDERR:\n${p0.stderr}\nSTDOUT:\n${p0.stdout}`);
+    assert.match(p0.stdout, /SEA_STANDALONE_OK/);
+    assert.equal(mock.requests[0].body.max_tokens, 131072);
+
+    const p1 = await runCli(
+      ["-p", "--dangerously-skip-permissions", "--max-tokens", "32768", "--context-window", "500000", "test sea override"],
+      { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] }
+    );
+    assert.equal(p1.code, 0, `STDERR:\n${p1.stderr}\nSTDOUT:\n${p1.stdout}`);
+    assert.match(p1.stdout, /SEA_STANDALONE_OK/);
+    assert.equal(mock.requests.length, 2);
+    assert.equal(mock.requests[1].body.max_tokens, 32768);
+    assert.deepEqual(fs.readdirSync(workDir), [], "Expected zero spilled files in clean temp cwd");
+  } finally {
+    await mock.close();
+    cleanRmSync(tmp);
+  }
+});
