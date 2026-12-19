@@ -8,7 +8,11 @@ import test from "node:test";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 const bundlePath = path.join(repoRoot, "dist", "slim-qoder.cjs");
-const standaloneExe = path.join(repoRoot, "bin", "slim-qoder.exe");
+const targetName =
+  process.platform === "win32"
+    ? "slim-qoder.exe"
+    : `slim-qoder-${process.platform}-${process.arch === "x64" ? "amd64" : "arm64"}`;
+const standaloneExe = path.join(repoRoot, "bin", targetName);
 
 const targetExe = process.env.SLIM_QODER_TEST_BIN
   ? path.resolve(process.env.SLIM_QODER_TEST_BIN)

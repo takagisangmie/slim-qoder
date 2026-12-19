@@ -52,10 +52,12 @@ execFileSync(process.execPath, ["scripts/patch-bundle.mjs"], {
 });
 
 // Step 2: Collect upstream bundle assets (builtin skills, qoder skills, pdfium WASM, optional rg).
-const upstreamBundle = path.resolve(
-  repoRoot,
-  "../../qoder-cli/sample/npm/bundle"
-);
+const upstreamBundle = process.env.SLIM_QODER_UPSTREAM_DIR
+  ? path.resolve(process.env.SLIM_QODER_UPSTREAM_DIR)
+  : path.resolve(repoRoot, "../../qoder-cli/sample/npm/bundle");
+if (!fs.existsSync(path.join(upstreamBundle, "builtin"))) {
+  throw new Error(`Missing upstream builtin skills directory in ${upstreamBundle}`);
+}
 const seaAssets = {};
 
 function addDirAssets(dirPath, keyPrefix) {
