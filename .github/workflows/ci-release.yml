@@ -51,8 +51,10 @@ jobs:
           mkdir -p .build/upstream
           npm pack @qoder-ai/qodercli@1.2.0 --pack-destination .build/upstream
           tar -xzf .build/upstream/qoder-ai-qodercli-1.2.0.tgz -C .build/upstream
-          echo "QODER_SOURCE_JS=$(pwd)/.build/upstream/package/bundle/qodercli.js" >> "$GITHUB_ENV"
-          echo "SLIM_QODER_UPSTREAM_DIR=$(pwd)/.build/upstream/package/bundle" >> "$GITHUB_ENV"
+          QODER_SOURCE_JS=$(node -p 'require("path").resolve(".build/upstream/package/bundle/qodercli.js")')
+          SLIM_QODER_UPSTREAM_DIR=$(node -p 'require("path").resolve(".build/upstream/package/bundle")')
+          echo "QODER_SOURCE_JS=$QODER_SOURCE_JS" >> "$GITHUB_ENV"
+          echo "SLIM_QODER_UPSTREAM_DIR=$SLIM_QODER_UPSTREAM_DIR" >> "$GITHUB_ENV"
       - name: Fetch pinned ripgrep for Windows
         if: runner.os == 'Windows'
         shell: pwsh
