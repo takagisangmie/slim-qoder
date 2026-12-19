@@ -26,8 +26,8 @@
     process.env.IS_BINARY = "true";
   }
 
-  const VERSION = "1.2.0-slim.2";
-  const DISPLAY_VERSION = "slim-qoder 1.2.0-slim.2";
+  const VERSION = "1.2.0-slim.3";
+  const DISPLAY_VERSION = "slim-qoder 1.2.0-slim.3";
   const DEFAULT_CONTEXT_WINDOW = 500000;
   const DEFAULT_MAX_TOKENS = 131072;
 

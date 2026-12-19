@@ -66,11 +66,15 @@ function runCli(args, { cwd, env, exe = process.execPath, prefixArgs = [bundlePa
 function makeIsolatedEnv(homeDir, extra = {}) {
   const sysRoot = process.env.SystemRoot || "C:\\Windows";
   const nodeDir = path.dirname(process.execPath);
+  const restrictedPath =
+    process.platform === "win32"
+      ? `${path.join(sysRoot, "System32")};${nodeDir}`
+      : ["/usr/sbin", "/sbin", "/usr/bin", "/bin", nodeDir].filter(Boolean).join(path.delimiter);
   const baseEnv = {
     SystemRoot: sysRoot,
     SYSTEMROOT: sysRoot,
     COMSPEC: process.env.COMSPEC || path.join(sysRoot, "System32", "cmd.exe"),
-    PATH: `${path.join(sysRoot, "System32")};${nodeDir}`,
+    PATH: restrictedPath,
     TEMP: homeDir,
     TMP: homeDir,
     HOME: homeDir,
@@ -171,11 +175,11 @@ function writeResponsesSseOk(res, text) {
 test("CJS bundle --version and --help", async () => {
   const v1 = await runCli(["--version"]);
   assert.equal(v1.code, 0, v1.stderr);
-  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.0-slim.2");
+  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.0-slim.3");
 
   const v2 = await runCli(["-version"]);
   assert.equal(v2.code, 0, v2.stderr);
-  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.0-slim.2");
+  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.0-slim.3");
 
   const h = await runCli(["--help"]);
   assert.equal(h.code, 0, h.stderr);
@@ -432,7 +436,10 @@ test("Standalone SEA binary in clean temp dir under restricted PATH", { skip: !t
   try {
     const sysRoot = process.env.SystemRoot || "C:\\Windows";
     const restrictedEnv = makeIsolatedEnv(homeDir, {
-      PATH: path.join(sysRoot, "System32"),
+      PATH:
+        process.platform === "win32"
+          ? path.join(sysRoot, "System32")
+          : ["/usr/sbin", "/sbin", "/usr/bin", "/bin"].join(path.delimiter),
       ANTHROPIC_BASE_URL: mock.baseUrl,
       ANTHROPIC_API_KEY: "sk-ant-sea",
       ANTHROPIC_MODEL: "claude-sonnet-4-5",
@@ -441,7 +448,7 @@ test("Standalone SEA binary in clean temp dir under restricted PATH", { skip: !t
 
     const v = await runCli(["--version"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
     assert.equal(v.code, 0, v.stderr);
-    assert.equal(v.stdout.trim(), "slim-qoder 1.2.0-slim.2");
+    assert.equal(v.stdout.trim(), "slim-qoder 1.2.0-slim.3");
 
     const h = await runCli(["--help"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
     assert.equal(h.code, 0, h.stderr);

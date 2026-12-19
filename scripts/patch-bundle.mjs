@@ -57,13 +57,13 @@ replaceExact(
 replaceExact(
   "version-helper",
   'function $b(){return Xle&&"UNKNOWN"!==Xle?Xle:"1.2.0"}',
-  'function $b(){return globalThis.__SLIM_QODER__?.version??"1.2.0-slim.2"}'
+  'function $b(){return globalThis.__SLIM_QODER__?.version??"1.2.0-slim.3"}'
 );
 
 replaceExact(
   "cli-options-provider-max-tokens",
   '.option("--settings <json>",_$d("Fig1EW4bCxUIMFo7NCY4VT0fGwUIKlQneiEmGiNaDlErF3waeiE9GStaHxAVLBM7KGc9GyITARRBDmAbFGcnATwTARY=")).version(await to(),"-v, --version")',
-  '.option("--settings <json>",_$d("Fig1EW4bCxUIMFo7NCY4VT0fGwUIKlQneiEmGiNaDlErF3waeiE9GStaHxAVLBM7KGc9GyITARRBDmAbFGcnATwTARY=")).option("--provider <provider>","Select inference provider (anthropic, openai, responses)").option("--max-tokens <size>","Set maximum model output tokens").version(globalThis.__SLIM_QODER__?.displayVersion??"slim-qoder 1.2.0-slim.2","-v, --version")'
+  '.option("--settings <json>",_$d("Fig1EW4bCxUIMFo7NCY4VT0fGwUIKlQneiEmGiNaDlErF3waeiE9GStaHxAVLBM7KGc9GyITARRBDmAbFGcnATwTARY=")).option("--provider <provider>","Select inference provider (anthropic, openai, responses)").option("--max-tokens <size>","Set maximum model output tokens").version(globalThis.__SLIM_QODER__?.displayVersion??"slim-qoder 1.2.0-slim.3","-v, --version")'
 );
 
 replaceExact(
