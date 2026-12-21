@@ -2,15 +2,15 @@
 
 [English](README.md) · [Apache-2.0](LICENSE) · [Notice](NOTICE) · [补丁清单](PATCHES.md) · [第三方声明](THIRD-PARTY-NOTICES.md)
 
-**`slim-qoder 1.2.0-slim.3`** 是直接基于上游 `@qoder-ai/qodercli` (`1.2.0`) npm 发布包（`qodercli.js`）裁剪并构建的独立 Node 24 Single Executable Application (SEA) CLI，保留上游 Apache-2.0 版权与机械工作区安全边界，彻底移除遥测、远程配置、自动更新和 Qoder Cloud / OAuth 登录门控。
+**`slim-qoder 1.2.0-slim.5`** 是直接基于上游 `@qoder-ai/qodercli` (`1.2.0`) npm 发布包（`qodercli.js`）裁剪并构建的独立 Node 24 Single Executable Application (SEA) CLI，保留上游 Apache-2.0 版权与机械工作区安全边界，彻底移除遥测、远程配置、自动更新和 Qoder Cloud / OAuth 登录门控。
 
 ## 核心特性
 
 - **零遥测与零云端锁定**：空操作化 OTLP 日志上报、CloudEvents 指标、埋点、QCS 远程开关、自动更新检查、UMID 设备指纹以及 Qoder Cloud 登录 / BYOK 门槛，并在 `fetch` / `http` / `https` / `undici` 层拦截所有非 LLM 外发域名与路径。
-- **直连 API Key 与多协议支持**：直接支持 `ANTHROPIC_BASE_URL` / `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL`、`OPENAI_BASE_URL` / `OPENAI_API_KEY` / `OPENAI_MODEL` 以及 `QODER_BASE_URL` / `QODER_API_KEY` / `QODER_MODEL` / `QODER_PROVIDER`（`anthropic` / `openai` / `responses`），完整保留 Anthropic `cache_control` 断点及 SSE `unexpected EOF` / HTTP `502` 无损重试。
+- **直连 API Key 与多协议支持**：直接支持 `--base-url` / `--api-key` / `--provider`、`ANTHROPIC_BASE_URL` / `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL`、`OPENAI_BASE_URL` / `OPENAI_API_KEY` / `OPENAI_MODEL` 以及 `QODER_BASE_URL` / `QODER_API_KEY` / `QODER_MODEL` / `QODER_PROVIDER`（`anthropic` / `openai` / `responses`），完整保留 Anthropic `cache_control` 断点及 SSE `unexpected EOF` / HTTP `502` 无损重试。
 - **500K 上下文与 128 KiB 输出默认值**：默认 `context_window = 500000`、`max_tokens = 131072`，支持 `--context-window` / `-context-window`、`--max-tokens` / `-max-tokens` / `--max-output-tokens` 及环境变量 `QODER_CONTEXT_WINDOW`、`QODER_MAX_TOKENS` 覆盖。
-- **单横杠与双横杠 CLI 兼容**：同时兼容 `-flag` 与 `--flag`（`-p`/`--print`、`-provider`/`--provider`、`-dangerously-skip-permissions`/`--dangerously-skip-permissions`、`-max-tokens`/`--max-tokens`、`-max-turns`/`--max-turns`、`-context-window`/`--context-window`、`-m`/`--model`、`-output-format`/`--output-format`）。
-- **独立 SEA 运行稳定性**：将内置技能和 PDFium WASM 打包进 SEA 资源，运行时按需安全解压到 `os.tmpdir()`，并提供纯 Node ripgrep 回退实现及可选内嵌 `rg.exe`，在精简 `PATH` 的临时目录中零外部依赖运行。
+- **单横杠与双横杠 CLI 兼容**：同时兼容 `-flag` 与 `--flag`（`-p`/`--print`、`-provider`/`--provider`、`-base-url`/`--base-url`、`-api-key`/`--api-key`、`-dangerously-skip-permissions`/`--dangerously-skip-permissions`、`-max-tokens`/`--max-tokens`、`-max-turns`/`--max-turns`、`-context-window`/`--context-window`、`-m`/`--model`、`-output-format`/`--output-format`）。
+- **独立 SEA 运行稳定性**：将内置技能、`codemode-worker.mjs` 与 PDFium WASM（`pdfium.esm.wasm`）打包进 SEA 资源，运行时按需安全解压到 `os.tmpdir()`，为直连 API Key 模型恢复 `TaskCreate`/`TaskGet`/`TaskUpdate`/`TaskList`/`TodoWrite`、`CodeMode` 与内置 WASM PDF 读取，修复 SEA 模式下的 PDF/进程/MCP-stdio 守护进程分派，并在 macOS 极简 `PATH` 下自动解析 `/usr/sbin/sysctl`，同时提供纯 Node ripgrep 回退实现及可选内嵌 `rg.exe`。
 
 ## 快速使用
 

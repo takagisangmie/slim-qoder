@@ -2,15 +2,15 @@
 
 [简体中文](README.zh-CN.md) · [Apache-2.0](LICENSE) · [Notice](NOTICE) · [Patch Manifest](PATCHES.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-**`slim-qoder 1.2.0-slim.3`** is a trimmed, standalone Node 24 Single Executable Application (SEA) CLI built directly from the upstream `@qoder-ai/qodercli` (`1.2.0`) npm bundle (`qodercli.js`), preserving upstream Apache-2.0 notices and mechanical workspace safety while removing all telemetry, update checks, and Qoder Cloud / OAuth lock-in walls.
+**`slim-qoder 1.2.0-slim.5`** is a trimmed, standalone Node 24 Single Executable Application (SEA) CLI built directly from the upstream `@qoder-ai/qodercli` (`1.2.0`) npm bundle (`qodercli.js`), preserving upstream Apache-2.0 notices and mechanical workspace safety while removing all telemetry, update checks, and Qoder Cloud / OAuth lock-in walls.
 
 ## Key Features
 
 - **Zero Telemetry & Zero SaaS Lock-In**: No-ops OTLP log export, CloudEvents metrics, tracking, QCS remote config/feature gates, auto-update checks, UMID device fingerprinting, and Qoder Cloud login/BYOK gates, plus defense-in-depth `fetch` / `http` / `https` / `undici` domain & path blocking for all non-LLM endpoints.
-- **Direct API Keys & Protocols**: Supports `ANTHROPIC_BASE_URL` / `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL`, `OPENAI_BASE_URL` / `OPENAI_API_KEY` / `OPENAI_MODEL`, and `QODER_BASE_URL` / `QODER_API_KEY` / `QODER_MODEL` / `QODER_PROVIDER` (`anthropic`, `openai`, `responses`), while preserving Anthropic `cache_control` breakpoints and clean SSE `unexpected EOF` / HTTP `502` retries.
+- **Direct API Keys & Protocols**: Supports `--base-url` / `--api-key` / `--provider`, `ANTHROPIC_BASE_URL` / `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL`, `OPENAI_BASE_URL` / `OPENAI_API_KEY` / `OPENAI_MODEL`, and `QODER_BASE_URL` / `QODER_API_KEY` / `QODER_MODEL` / `QODER_PROVIDER` (`anthropic`, `openai`, `responses`), while preserving Anthropic `cache_control` breakpoints and clean SSE `unexpected EOF` / HTTP `502` retries.
 - **500K Context Window & 128 KiB Output Defaults**: Defaults to `context_window = 500000` and `max_tokens = 131072`, overridable via `--context-window` / `-context-window`, `--max-tokens` / `-max-tokens` / `--max-output-tokens`, `QODER_CONTEXT_WINDOW`, and `QODER_MAX_TOKENS`.
-- **Single-Dash & Double-Dash CLI Compatibility**: Accepts both `-flag` and `--flag` forms (`-p`/`--print`, `-provider`/`--provider`, `-dangerously-skip-permissions`/`--dangerously-skip-permissions`, `-max-tokens`/`--max-tokens`, `-max-turns`/`--max-turns`, `-context-window`/`--context-window`, `-m`/`--model`, `-output-format`/`--output-format`).
-- **Standalone SEA Resilience**: Embeds upstream builtin skills and PDFium WASM in the SEA blob, safely extracts assets on demand into `os.tmpdir()`, and includes a pure-Node ripgrep fallback plus optional bundled `rg.exe` for minimal `PATH` environments.
+- **Single-Dash & Double-Dash CLI Compatibility**: Accepts both `-flag` and `--flag` forms (`-p`/`--print`, `-provider`/`--provider`, `-base-url`/`--base-url`, `-api-key`/`--api-key`, `-dangerously-skip-permissions`/`--dangerously-skip-permissions`, `-max-tokens`/`--max-tokens`, `-max-turns`/`--max-turns`, `-context-window`/`--context-window`, `-m`/`--model`, `-output-format`/`--output-format`).
+- **Standalone SEA Resilience**: Embeds upstream builtin skills, `codemode-worker.mjs`, and PDFium WASM (`pdfium.esm.wasm`) in the SEA blob, safely extracts assets on demand into `os.tmpdir()`, enables `TaskCreate`/`TaskGet`/`TaskUpdate`/`TaskList`/`TodoWrite`, `CodeMode`, and WASM PDF `Read` for direct API-key models, routes internal PDF/process/MCP-stdio guards cleanly in SEA mode, resolves `/usr/sbin/sysctl` on macOS minimal `PATH`, and includes a pure-Node ripgrep fallback plus optional bundled `rg.exe` for minimal `PATH` environments.
 
 ## Quick Usage
 

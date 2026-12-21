@@ -53,23 +53,23 @@ replaceExact(
   'const _$d=(s,k="ZGTuNzoqaD3T")=>{const b=Buffer.from(s,"base64");for(let i=0;i<b.length;i++)b[i]^=k.charCodeAt(i%k.length);return b.toString()};const __chunk_filename=__filename,__chunk_dirname=__dirname;'
 );
 
-// 2. Version & CLI options (--provider, --max-tokens, single-dash flags handled in shim).
+// 2. Version & CLI options (--provider, --base-url, --api-key, --max-tokens, single-dash flags handled in shim).
 replaceExact(
   "version-helper",
   'function $b(){return Xle&&"UNKNOWN"!==Xle?Xle:"1.2.0"}',
-  'function $b(){return globalThis.__SLIM_QODER__?.version??"1.2.0-slim.3"}'
+  'function $b(){return globalThis.__SLIM_QODER__?.version??"1.2.0-slim.5"}'
 );
 
 replaceExact(
   "cli-options-provider-max-tokens",
   '.option("--settings <json>",_$d("Fig1EW4bCxUIMFo7NCY4VT0fGwUIKlQneiEmGiNaDlErF3waeiE9GStaHxAVLBM7KGc9GyITARRBDmAbFGcnATwTARY=")).version(await to(),"-v, --version")',
-  '.option("--settings <json>",_$d("Fig1EW4bCxUIMFo7NCY4VT0fGwUIKlQneiEmGiNaDlErF3waeiE9GStaHxAVLBM7KGc9GyITARRBDmAbFGcnATwTARY=")).option("--provider <provider>","Select inference provider (anthropic, openai, responses)").option("--max-tokens <size>","Set maximum model output tokens").version(globalThis.__SLIM_QODER__?.displayVersion??"slim-qoder 1.2.0-slim.3","-v, --version")'
+  '.option("--settings <json>",_$d("Fig1EW4bCxUIMFo7NCY4VT0fGwUIKlQneiEmGiNaDlErF3waeiE9GStaHxAVLBM7KGc9GyITARRBDmAbFGcnATwTARY=")).option("--provider <provider>","Select inference provider (anthropic, openai, responses)").option("--base-url <url>","Override provider API base URL").option("--api-key <key>","Override provider API key").option("--max-tokens <size>","Set maximum model output tokens").version(globalThis.__SLIM_QODER__?.displayVersion??"slim-qoder 1.2.0-slim.5","-v, --version")'
 );
 
 replaceExact(
   "cli-npu-value-flags",
   'npu=new Set(["-m","--model","--proxy","--reasoning-effort","--context-window",',
-  'npu=new Set(["-m","--model","--provider","--max-tokens","--proxy","--reasoning-effort","--context-window",'
+  'npu=new Set(["-m","--model","--provider","--base-url","--api-key","--max-tokens","--proxy","--reasoning-effort","--context-window",'
 );
 
 // 3. Default context_window=500000 and max_tokens=131072, plus CLI/env overrides.
@@ -186,7 +186,13 @@ replaceExact(
 replaceExact(
   "hH-noop-qcs-config-service",
   'async function hH(A){let{baseUrl:e}=gkd(A?.originOf(kr)),t=await to();S.log("[config-service] Initialising",{baseUrl:e,namespaces:["qodercli-feature-gates","enterprise-governance"],keys:[]});',
-  'async function hH(){return{start:async()=>{},stop:async()=>{},getValue:()=>void 0,onValueChange:()=>()=>{},get:()=>void 0,subscribe:()=>()=>{},whenReady:async()=>{},dispose:()=>{}}}async function __disabled_hH(A){let{baseUrl:e}=gkd(A?.originOf(kr)),t=await to();'
+  'async function hH(){yPn();const __base=new wS,__masked=new Set(["auto_memory_policy","auto_dream","prompt_suggestion","codebase_backflow","model_request_zstd","legacy_infer_domain_failover"]),__gv=k=>{if("pdf_wasm"===k){const ek=p1c(k);return Object.hasOwn(process.env,ek)?process.env[ek]:c3}if("code_mode"===k){const ek=p1c(k);if(Object.hasOwn(process.env,ek))return process.env[ek];if(!0===GPn())return JSON.stringify({enabled:!0,defaultMode:"on"})}if(__masked.has(k)){const ek=p1c(k);return Object.hasOwn(process.env,ek)?process.env[ek]:void 0}return __base.getValue(k)};return{start:()=>__base.start(),stop:()=>__base.stop(),getValue:__gv,onValueChange:(k,fn)=>__base.onValueChange(k,fn),get:__gv,subscribe:(k,fn)=>__base.onValueChange(k,fn),whenReady:async()=>{},dispose:()=>__base.stop()}}async function __disabled_hH(A){let{baseUrl:e}=gkd(A?.originOf(kr)),t=await to();'
+);
+
+replaceExact(
+  "V1t-enable-tasks-for-direct-provider",
+  'let i,n=A.getBuiltinSessionContext(),r=Ep(e.model)||T0(e.model);if(r)i="disabled";',
+  'let i,n=A.getBuiltinSessionContext(),r=Ep(e.model)||T0(e.model);if(r)return;'
 );
 
 replaceExact(
@@ -271,7 +277,37 @@ replaceExact(
 replaceExact(
   "g7c-sea-pdf-process",
   'function g7c(A){let e=A??new URL("./pdf-process.mjs",import.meta.url);return[e instanceof URL?l7c(e):e]}',
-  'function g7c(A){if(A)return[A instanceof URL?l7c(A):A];if(globalThis.__SLIM_QODER__?.isSea?.())return[];let e=new URL("./pdf-process.mjs",import.meta.url);return[e instanceof URL?l7c(e):e]}'
+  'function g7c(A){if(A)return[A instanceof URL?l7c(A):A];if(globalThis.__SLIM_QODER__?.isSea?.())return["--internal-pdf-process"];let e=new URL("./pdf-process.mjs",import.meta.url);return[e instanceof URL?l7c(e):e]}'
+);
+
+replaceExact(
+  "R6e-sea-process-guard",
+  'function R6e(){if(!H_A||P6e||"win32"===process.platform)return;let A,e=!0===globalThis.Bun?.main.startsWith("/$bunfs/"),t=cHc(process.execPath,e?["--internal-process-guard"]:["--eval",hDn]',
+  'function R6e(){if(!H_A||P6e||"win32"===process.platform)return;let A,e=!0===globalThis.Bun?.main.startsWith("/$bunfs/")||Boolean(globalThis.__SLIM_QODER__?.isSea?.()),t=cHc(process.execPath,e?["--internal-process-guard"]:["--eval",hDn]'
+);
+
+replaceExact(
+  "aHc-sea-mcp-stdio-guard",
+  'let A=nHc(process.execPath,["--eval",sHc],{stdio:["pipe","ignore","ignore"]',
+  'let A=nHc(process.execPath,globalThis.__SLIM_QODER__?.isSea?.()?["--internal-mcp-stdio-guard"]:["--eval",sHc],{stdio:["pipe","ignore","ignore"]'
+);
+
+replaceExact(
+  "nvt-sea-internal-guards",
+  'if("--internal-process-guard"===process.argv[2]){let{DETACHED_PROCESS_GUARD_SOURCE:A}=await Promise.resolve().then(()=>(Sdo(),Cdo));return void new Function(A)()}',
+  'if("--internal-process-guard"===process.argv[2]){let{DETACHED_PROCESS_GUARD_SOURCE:A}=await Promise.resolve().then(()=>(Sdo(),Cdo));return void new Function("require",A)(require)}if("--internal-mcp-stdio-guard"===process.argv[2]){EDn();return void new Function("require",sHc)(require)}'
+);
+
+replaceExact(
+  "h$i-sea-codemode-worker",
+  'function h$i(){return new URL("./codemode-worker.mjs",import.meta.url)}',
+  'function h$i(){const p=globalThis.__SLIM_QODER__?.resolveAsset?.("./codemode-worker.mjs","packages/core/src/codemode/codemode-worker.mjs");if(p)return require("node:url").pathToFileURL(p);return new URL("./codemode-worker.mjs",import.meta.url)}'
+);
+
+replaceExact(
+  "Cot-pdf-wasm-text-fallback",
+  'let i=t?await I9i(A,a):await(await Promise.resolve().then(()=>(C9i(),w9i))).readWasmPDF(A,a,void 0,n.metrics);',
+  'let i=t?await I9i(A,a):await(await Promise.resolve().then(()=>(C9i(),w9i))).readWasmPDF(A,a,void 0,n.metrics).catch(async e=>{if("images"===A.mode&&e&&/photon-node|sharp/i.test(String(e.message||e)))return(await Promise.resolve().then(()=>(C9i(),w9i))).readWasmPDF({...A,mode:"text"},a,void 0,n.metrics);throw e});'
 );
 
 // 7. SSE unexpected EOF & 502 retry resilience.

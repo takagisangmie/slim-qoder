@@ -26,7 +26,7 @@ function cleanRmSync(dir) {
   } catch {}
 }
 
-function runCli(args, { cwd, env, exe = process.execPath, prefixArgs = [bundlePath], timeoutMs = 60000 } = {}) {
+function runCli(args, { cwd, env, exe = process.execPath, prefixArgs = [bundlePath], timeoutMs = 150000 } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(exe, [...prefixArgs, ...args], {
       cwd: cwd || repoRoot,
@@ -179,15 +179,17 @@ function writeResponsesSseOk(res, text) {
 test("CJS bundle --version and --help", async () => {
   const v1 = await runCli(["--version"]);
   assert.equal(v1.code, 0, v1.stderr);
-  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.0-slim.3");
+  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.0-slim.5");
 
   const v2 = await runCli(["-version"]);
   assert.equal(v2.code, 0, v2.stderr);
-  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.0-slim.3");
+  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.0-slim.5");
 
   const h = await runCli(["--help"]);
   assert.equal(h.code, 0, h.stderr);
   assert.match(h.stdout, /--provider/);
+  assert.match(h.stdout, /--base-url/);
+  assert.match(h.stdout, /--api-key/);
   assert.match(h.stdout, /--max-tokens/);
   assert.match(h.stdout, /--context-window/);
   assert.match(h.stdout, /--dangerously-skip-permissions/);
@@ -204,15 +206,25 @@ test("Runtime shim telemetry blocker, argv normalization, and JS ripgrep fallbac
         "-e",
         `
         const assert = require("node:assert/strict");
-        process.argv = ["node", "cli", "-provider", "openai", "-max-tokens", "32768", "-context-window", "500000", "-dangerously-skip-permissions"];
+        process.argv = ["node", "cli", "-provider", "openai", "-base-url", "http://127.0.0.1:9999/v1", "-api-key", "sk-cli-test", "-max-tokens", "32768", "-context-window", "500000", "-dangerously-skip-permissions"];
         require(${JSON.stringify(shimPath)});
         const s = globalThis.__SLIM_QODER__;
         assert.ok(process.argv.includes("--provider"));
+        assert.ok(process.argv.includes("--base-url"));
+        assert.ok(process.argv.includes("--api-key"));
         assert.ok(process.argv.includes("--max-output-tokens"));
         assert.ok(process.argv.includes("--context-window"));
         assert.ok(process.argv.includes("--dangerously-skip-permissions"));
         assert.equal(s.getEffectiveMaxTokens(), 32768);
         assert.equal(s.getEffectiveContextWindow(), 500000);
+        const cfg = s.getDirectProviderConfig();
+        assert.equal(cfg.protocol, "openai");
+        assert.equal(cfg.baseUrl, "http://127.0.0.1:9999/v1");
+        assert.equal(cfg.apiKey, "sk-cli-test");
+        const darwinFile = s.rewriteSysctlInvocation("file", ["sysctl", ["-n", "sysctl.proc_translated"]], "darwin", (p) => p === "/usr/sbin/sysctl");
+        assert.equal(darwinFile[0], "/usr/sbin/sysctl");
+        const darwinShell = s.rewriteSysctlInvocation("shell", ["sysctl -n vm.pagesize", { env: { PATH: "/usr/bin:/bin" } }], "darwin", (p) => p === "/usr/sbin/sysctl");
+        assert.ok(darwinShell[1].env.PATH.split(":").includes("/usr/sbin"));
         assert.equal(s.isBlockedNonLlmUrl("https://mt.qoder.sh/otel/v1/logs"), true);
         assert.equal(s.isBlockedNonLlmUrl("https://api.qoder.com/api/v1/qcs/config"), true);
         assert.equal(s.isBlockedNonLlmUrl("https://api.anthropic.com/v1/messages"), false);
@@ -452,11 +464,22 @@ test("Standalone SEA binary in clean temp dir under restricted PATH", { skip: !t
 
     const v = await runCli(["--version"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
     assert.equal(v.code, 0, v.stderr);
-    assert.equal(v.stdout.trim(), "slim-qoder 1.2.0-slim.3");
+    assert.equal(v.stdout.trim(), "slim-qoder 1.2.0-slim.5");
 
     const h = await runCli(["--help"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
     assert.equal(h.code, 0, h.stderr);
     assert.match(h.stdout, /--max-tokens/);
+    assert.match(h.stdout, /--base-url/);
+    assert.match(h.stdout, /--api-key/);
+
+    const mcpGuard = await runCli(["--internal-mcp-stdio-guard"], {
+      cwd: workDir,
+      env: restrictedEnv,
+      exe: targetExe,
+      prefixArgs: []
+    });
+    assert.equal(mcpGuard.code, 0, `STDERR:\n${mcpGuard.stderr}\nSTDOUT:\n${mcpGuard.stdout}`);
+    assert.equal(mcpGuard.stdout.trim(), "");
 
     const p0 = await runCli(
       ["-p", "--dangerously-skip-permissions", "test sea default"],
@@ -475,6 +498,305 @@ test("Standalone SEA binary in clean temp dir under restricted PATH", { skip: !t
     assert.equal(mock.requests.length, 2);
     assert.equal(mock.requests[1].body.max_tokens, 32768);
     assert.deepEqual(fs.readdirSync(workDir), [], "Expected zero spilled files in clean temp cwd");
+  } finally {
+    await mock.close();
+    cleanRmSync(tmp);
+  }
+});
+
+test("CLI --base-url and --api-key direct override without provider env vars", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-qoder-cli-auth-"));
+  const workDir = path.join(tmp, "work");
+  const homeDir = path.join(tmp, "home");
+  fs.mkdirSync(workDir, { recursive: true });
+  fs.mkdirSync(homeDir, { recursive: true });
+
+  const mock = await withMockServer((req, res) => {
+    if (req.url === "/v1/messages") {
+      writeAnthropicSseOk(res, "CLI_BASE_URL_API_KEY_OK");
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+
+  try {
+    const env = makeIsolatedEnv(homeDir);
+    const res = await runCli(
+      [
+        "-p",
+        "--dangerously-skip-permissions",
+        "--provider",
+        "anthropic",
+        "--base-url",
+        mock.baseUrl,
+        "--api-key",
+        "sk-ant-cli-direct",
+        "-m",
+        "claude-sonnet-4-5",
+        "hello cli override"
+      ],
+      { cwd: workDir, env }
+    );
+    assert.equal(res.code, 0, `STDERR:\n${res.stderr}\nSTDOUT:\n${res.stdout}`);
+    assert.match(res.stdout, /CLI_BASE_URL_API_KEY_OK/);
+    assert.equal(mock.requests.length, 1);
+    assert.equal(mock.requests[0].headers["x-api-key"], "sk-ant-cli-direct");
+  } finally {
+    await mock.close();
+    cleanRmSync(tmp);
+  }
+});
+
+test("Multi-turn Read + mcp_list (turn 12) + MCP tools/list_changed preserves KV prefix stability", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-qoder-kv-mcp-"));
+  const workDir = path.join(tmp, "work");
+  const homeDir = path.join(tmp, "home");
+  fs.mkdirSync(workDir, { recursive: true });
+  fs.mkdirSync(homeDir, { recursive: true });
+  for (let i = 1; i <= 11; i++) {
+    fs.writeFileSync(path.join(workDir, `f${i}.txt`), `FILE_${i}_CONTENT\n`);
+  }
+
+  const mcpServerPath = path.join(tmp, "mock-mcp.cjs");
+  fs.writeFileSync(
+    mcpServerPath,
+    `const rl = require("node:readline").createInterface({ input: process.stdin });
+rl.on("line", (line) => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  if (msg.method === "initialize") {
+    process.stdout.write(JSON.stringify({
+      jsonrpc: "2.0", id: msg.id,
+      result: { protocolVersion: "2024-11-05", capabilities: { tools: { listChanged: true } }, serverInfo: { name: "mockmcp", version: "1.0.0" } }
+    }) + "\\n");
+  } else if (msg.method === "tools/list") {
+    process.stdout.write(JSON.stringify({
+      jsonrpc: "2.0", id: msg.id,
+      result: { tools: [{ name: "ping", description: "Ping", inputSchema: { type: "object", properties: {} } }] }
+    }) + "\\n");
+  } else if (msg.method === "tools/call") {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: "PONG_OK" }] } }) + "\\n");
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/tools/list_changed", params: {} }) + "\\n");
+  } else if (msg.id !== undefined) {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: {} }) + "\\n");
+  }
+});\n`
+  );
+  const mcpConfigPath = path.join(tmp, "mcp.json");
+  fs.writeFileSync(
+    mcpConfigPath,
+    JSON.stringify({
+      mcpServers: {
+        mockmcp: { command: process.execPath, args: [mcpServerPath] }
+      }
+    })
+  );
+
+  let turn = 0;
+  const sysPrefixes = [];
+  const toolPrefixes = [];
+  const mock = await withMockServer((req, res, body) => {
+    if (req.url !== "/v1/messages") {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    turn++;
+    sysPrefixes.push(JSON.stringify(body.system));
+    toolPrefixes.push(JSON.stringify(body.tools));
+
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+    const send = (ev, d) => res.write(`event: ${ev}\ndata: ${JSON.stringify(d)}\n\n`);
+    send("message_start", {
+      type: "message_start",
+      message: { id: `msg_kv_${turn}`, type: "message", role: "assistant", model: "claude-sonnet-4-5", content: [], usage: { input_tokens: 100, output_tokens: 1 } }
+    });
+    if (turn <= 11) {
+      send("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: `toolu_r_${turn}`, name: "Read", input: {} } });
+      send("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify({ file_path: path.join(workDir, `f${turn}.txt`) }) } });
+      send("content_block_stop", { type: "content_block_stop", index: 0 });
+      send("message_delta", { type: "message_delta", delta: { stop_reason: "tool_use", stop_sequence: null }, usage: { output_tokens: 8 } });
+    } else if (turn === 12) {
+      send("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "toolu_mcp_list", name: "mcp_list", input: {} } });
+      send("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: "{}" } });
+      send("content_block_stop", { type: "content_block_stop", index: 0 });
+      send("message_delta", { type: "message_delta", delta: { stop_reason: "tool_use", stop_sequence: null }, usage: { output_tokens: 8 } });
+    } else if (turn === 13) {
+      send("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "toolu_mcp_call", name: "mcp_call", input: {} } });
+      send("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify({ name: "mockmcp__ping", arguments: {} }) } });
+      send("content_block_stop", { type: "content_block_stop", index: 0 });
+      send("message_delta", { type: "message_delta", delta: { stop_reason: "tool_use", stop_sequence: null }, usage: { output_tokens: 8 } });
+    } else {
+      send("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+      send("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "KV_MCP_STABLE_OK" } });
+      send("content_block_stop", { type: "content_block_stop", index: 0 });
+      send("message_delta", { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 6 } });
+    }
+    send("message_stop", { type: "message_stop" });
+    res.end();
+  });
+
+  try {
+    const env = makeIsolatedEnv(homeDir, {
+      ANTHROPIC_BASE_URL: mock.baseUrl,
+      ANTHROPIC_API_KEY: "sk-ant-kv-test",
+      ANTHROPIC_MODEL: "claude-sonnet-4-5"
+    });
+    const res = await runCli(
+      ["-p", "--dangerously-skip-permissions", "--mcp-config", mcpConfigPath, "--strict-mcp-config", "run multi-turn mcp check"],
+      { cwd: workDir, env, timeoutMs: 90000 }
+    );
+    assert.equal(res.code, 0, `STDERR:\n${res.stderr}\nSTDOUT:\n${res.stdout}`);
+    assert.match(res.stdout, /KV_MCP_STABLE_OK/);
+    assert.equal(mock.requests.length, 14);
+    const uniqueSys = new Set(sysPrefixes);
+    const uniqueTools = new Set(toolPrefixes);
+    assert.equal(uniqueSys.size, 1, `Expected 0 system prefix mutations across 14 turns, got ${uniqueSys.size}`);
+    assert.equal(uniqueTools.size, 1, `Expected 0 tools prefix mutations across 14 turns, got ${uniqueTools.size}`);
+  } finally {
+    await mock.close();
+    cleanRmSync(tmp);
+  }
+});
+
+test("Standalone SEA Parity: TaskCreate/TodoWrite, CodeMode QuickJS worker, WASM PDF Read, skills --all, ACP", { skip: !targetExe }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-qoder-parity-"));
+  const workDir = path.join(tmp, "work");
+  const homeDir = path.join(tmp, "home");
+  fs.mkdirSync(workDir, { recursive: true });
+  fs.mkdirSync(homeDir, { recursive: true });
+
+  const pdfPath = path.join(workDir, "sample.pdf");
+  fs.writeFileSync(
+    pdfPath,
+    `%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n4 0 obj << /Length 49 >> stream\nBT /F1 12 Tf 10 100 Td (HELLO_PDF_OK) Tj ET\nendstream endobj\n5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000340 00000 n \ntrailer << /Size 6 /Root 1 0 R >>\nstartxref\n410\n%%EOF\n`,
+    "binary"
+  );
+
+  let scenario = "tasks";
+  let turn = 0;
+  let capturedToolResults = [];
+  let capturedTools = [];
+  const mock = await withMockServer((req, res, body) => {
+    if (req.url !== "/v1/messages") {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    turn++;
+    capturedTools = (body.tools || []).map((t) => t.name);
+    if (Array.isArray(body.messages)) {
+      const last = body.messages[body.messages.length - 1];
+      if (Array.isArray(last?.content)) {
+        for (const c of last.content) {
+          if (c.type === "tool_result") capturedToolResults.push(c);
+        }
+      }
+    }
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+    const send = (ev, d) => res.write(`event: ${ev}\ndata: ${JSON.stringify(d)}\n\n`);
+    send("message_start", {
+      type: "message_start",
+      message: { id: `msg_p_${turn}`, type: "message", role: "assistant", model: "claude-sonnet-4-5", content: [], usage: { input_tokens: 50, output_tokens: 1 } }
+    });
+    if (scenario === "codemode" && turn === 1) {
+      send("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "tu_cm", name: "CodeMode", input: {} } });
+      send("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify({ code: "return 6 * 7;" }) } });
+      send("content_block_stop", { type: "content_block_stop", index: 0 });
+      send("message_delta", { type: "message_delta", delta: { stop_reason: "tool_use", stop_sequence: null }, usage: { output_tokens: 6 } });
+    } else if (scenario === "pdf" && turn === 1) {
+      send("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "tu_pdf", name: "Read", input: {} } });
+      send("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify({ file_path: pdfPath, pages: "1" }) } });
+      send("content_block_stop", { type: "content_block_stop", index: 0 });
+      send("message_delta", { type: "message_delta", delta: { stop_reason: "tool_use", stop_sequence: null }, usage: { output_tokens: 6 } });
+    } else {
+      send("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+      send("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "PARITY_OK" } });
+      send("content_block_stop", { type: "content_block_stop", index: 0 });
+      send("message_delta", { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 4 } });
+    }
+    send("message_stop", { type: "message_stop" });
+    res.end();
+  });
+
+  try {
+    const sysRoot = process.env.SystemRoot || "C:\\Windows";
+    const baseEnv = makeIsolatedEnv(homeDir, {
+      PATH:
+        process.platform === "win32"
+          ? path.join(sysRoot, "System32")
+          : ["/usr/sbin", "/sbin", "/usr/bin", "/bin"].join(path.delimiter),
+      ANTHROPIC_BASE_URL: mock.baseUrl,
+      ANTHROPIC_API_KEY: "sk-ant-parity",
+      ANTHROPIC_MODEL: "claude-sonnet-4-5"
+    });
+
+    // 1. Default TaskCreate/TaskGet/TaskUpdate/TaskList active for direct API key
+    scenario = "tasks"; turn = 0; capturedTools = [];
+    const rTasks = await runCli(["-p", "--dangerously-skip-permissions", "hi"], { cwd: workDir, env: baseEnv, exe: targetExe, prefixArgs: [] });
+    assert.equal(rTasks.code, 0, rTasks.stderr);
+    for (const tn of ["TaskCreate", "TaskGet", "TaskUpdate", "TaskList"]) {
+      assert.ok(capturedTools.includes(tn), `Expected ${tn} in tools: ${capturedTools.join(",")}`);
+    }
+
+    // 2. QODER_FEATURE_TASKS=0 exposes TodoWrite
+    scenario = "tasks"; turn = 0; capturedTools = [];
+    const rTodo = await runCli(["-p", "--dangerously-skip-permissions", "hi"], {
+      cwd: workDir,
+      env: { ...baseEnv, QODER_FEATURE_TASKS: "0" },
+      exe: targetExe,
+      prefixArgs: []
+    });
+    assert.equal(rTodo.code, 0, rTodo.stderr);
+    assert.ok(capturedTools.includes("TodoWrite"), `Expected TodoWrite in tools: ${capturedTools.join(",")}`);
+
+    // 3. CodeMode QuickJS WASM worker in SEA
+    scenario = "codemode"; turn = 0; capturedToolResults = []; capturedTools = [];
+    const rCm = await runCli(["-p", "--dangerously-skip-permissions", "run codemode"], {
+      cwd: workDir,
+      env: { ...baseEnv, QODER_ENABLE_CODE_MODE: "1" },
+      exe: targetExe,
+      prefixArgs: [],
+      timeoutMs: 90000
+    });
+    assert.equal(rCm.code, 0, `STDERR:\n${rCm.stderr}\nSTDOUT:\n${rCm.stdout}`);
+    assert.ok(capturedTools.includes("CodeMode"), `Expected CodeMode in tools: ${capturedTools.join(",")}`);
+    assert.equal(capturedToolResults.length, 1);
+    assert.notEqual(capturedToolResults[0].is_error, true, `CodeMode error: ${JSON.stringify(capturedToolResults[0])}`);
+    assert.match(JSON.stringify(capturedToolResults[0].content), /42/);
+
+    // 4. Builtin PDF WASM Read (--internal-pdf-process + pdfium.esm.wasm) in SEA
+    scenario = "pdf"; turn = 0; capturedToolResults = [];
+    const rPdf = await runCli(["-p", "--dangerously-skip-permissions", "read pdf"], {
+      cwd: workDir,
+      env: baseEnv,
+      exe: targetExe,
+      prefixArgs: [],
+      timeoutMs: 90000
+    });
+    assert.equal(rPdf.code, 0, `STDERR:\n${rPdf.stderr}\nSTDOUT:\n${rPdf.stdout}`);
+    assert.equal(capturedToolResults.length, 1);
+    assert.notEqual(capturedToolResults[0].is_error, true, `PDF error: ${JSON.stringify(capturedToolResults[0])}`);
+    assert.match(JSON.stringify(capturedToolResults[0].content), /HELLO_PDF_OK/);
+
+    // 5. Builtin skills discovery (--all)
+    const rSkills = await runCli(["skills", "list", "--all"], { cwd: workDir, env: baseEnv, exe: targetExe, prefixArgs: [] });
+    assert.equal(rSkills.code, 0, rSkills.stderr);
+    assert.match(rSkills.stdout, /skill-creator/);
+
+    // 6. ACP JSON-RPC initialize
+    const acpOut = await new Promise((resolve, reject) => {
+      const child = spawn(targetExe, ["--acp"], { cwd: workDir, env: baseEnv, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+      let out = "", err = "";
+      child.stdout.on("data", (d) => (out += d.toString("utf8")));
+      child.stderr.on("data", (d) => (err += d.toString("utf8")));
+      const timer = setTimeout(() => { try { child.kill("SIGKILL"); } catch {} reject(new Error("ACP timeout\n" + out + "\n" + err)); }, 30000);
+      child.on("close", (code) => { clearTimeout(timer); resolve({ code, out, err }); });
+      child.stdin.end(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1, clientCapabilities: {} } }) + "\n");
+    });
+    assert.equal(acpOut.code, 0, acpOut.stderr);
+    assert.match(acpOut.out, /"protocolVersion":1/);
   } finally {
     await mock.close();
     cleanRmSync(tmp);

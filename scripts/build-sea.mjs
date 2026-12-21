@@ -80,6 +80,11 @@ if (fs.existsSync(pdfiumWasm)) {
   seaAssets["packages/core/src/utils/pdfium/pdfium.esm.wasm"] = pdfiumWasm;
 }
 
+const codemodeWorker = path.join(upstreamBundle, "codemode-worker.mjs");
+if (fs.existsSync(codemodeWorker)) {
+  seaAssets["packages/core/src/codemode/codemode-worker.mjs"] = codemodeWorker;
+}
+
 // Optional bundled ripgrep binary.
 const rgCandidate = withRgPath
   ? path.resolve(withRgPath)

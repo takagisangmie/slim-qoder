@@ -10,8 +10,68 @@
   const path = require("node:path");
   const http = require("node:http");
   const https = require("node:https");
+  const childProcess = require("node:child_process");
   const { EventEmitter } = require("node:events");
   const { createHash } = require("node:crypto");
+
+  function withDarwinSbinPath(envObj) {
+    const baseEnv = envObj && typeof envObj === "object" ? { ...envObj } : { ...process.env };
+    const currentPath = String(baseEnv.PATH || "");
+    const parts = currentPath ? currentPath.split(":").filter(Boolean) : [];
+    if (!parts.includes("/usr/sbin")) {
+      parts.push("/usr/sbin");
+      baseEnv.PATH = parts.join(":");
+    }
+    return baseEnv;
+  }
+
+  function rewriteSysctlInvocation(kind, args, platform = process.platform, existsSyncFn = fs.existsSync) {
+    if (platform !== "darwin") return args;
+    if (!existsSyncFn("/usr/sbin/sysctl")) return args;
+    if (kind === "file") {
+      if (args[0] === "sysctl") {
+        const next = args.slice();
+        next[0] = "/usr/sbin/sysctl";
+        return next;
+      }
+      return args;
+    }
+    if (kind === "shell" && typeof args[0] === "string" && /(?:^|[\s;|&`(])sysctl(?:\s|$)/.test(args[0])) {
+      const next = args.slice();
+      const maybeOpts = next[1];
+      if (typeof maybeOpts === "function") {
+        next.splice(1, 0, { env: withDarwinSbinPath(process.env) });
+      } else {
+        const optsObj = maybeOpts && typeof maybeOpts === "object" ? { ...maybeOpts } : {};
+        optsObj.env = withDarwinSbinPath(optsObj.env ?? process.env);
+        next[1] = optsObj;
+      }
+      return next;
+    }
+    return args;
+  }
+
+  if (process.platform === "darwin") {
+    for (const fnName of ["execFileSync", "spawnSync", "execFile", "spawn"]) {
+      const orig = childProcess[fnName];
+      if (typeof orig === "function") {
+        childProcess[fnName] = function patchedDarwinFileChildProcess(...args) {
+          return orig.apply(this, rewriteSysctlInvocation("file", args));
+        };
+      }
+    }
+    for (const fnName of ["execSync", "exec"]) {
+      const orig = childProcess[fnName];
+      if (typeof orig === "function") {
+        childProcess[fnName] = function patchedDarwinShellChildProcess(...args) {
+          return orig.apply(this, rewriteSysctlInvocation("shell", args));
+        };
+      }
+    }
+    try {
+      require("node:module").syncBuiltinESMExports?.();
+    } catch {}
+  }
 
   let sea = null;
   let runningInSea = false;
@@ -26,8 +86,8 @@
     process.env.IS_BINARY = "true";
   }
 
-  const VERSION = "1.2.0-slim.3";
-  const DISPLAY_VERSION = "slim-qoder 1.2.0-slim.3";
+  const VERSION = "1.2.0-slim.5";
+  const DISPLAY_VERSION = "slim-qoder 1.2.0-slim.5";
   const DEFAULT_CONTEXT_WINDOW = 500000;
   const DEFAULT_MAX_TOKENS = 131072;
 
@@ -53,6 +113,8 @@
   // Normalize single-dash long flags (-flag -> --flag) and extract slim-qoder CLI overrides.
   const SINGLE_DASH_VALUE_FLAGS = new Set([
     "provider",
+    "base-url",
+    "api-key",
     "max-tokens",
     "max-output-tokens",
     "max-turns",
@@ -100,7 +162,9 @@
     "settings",
     "model",
     "proxy",
-    "remote"
+    "remote",
+    "remote-session",
+    "messaging-socket-path"
   ]);
 
   const SINGLE_DASH_BOOL_FLAGS = new Set([
@@ -138,6 +202,8 @@
 
   const cliState = {
     provider: undefined,
+    baseUrl: undefined,
+    apiKey: undefined,
     model: undefined,
     maxTokens: undefined,
     contextWindow: undefined
@@ -145,7 +211,11 @@
 
   function normalizeArgv(argv) {
     if (!Array.isArray(argv) || argv.length < 2) return argv;
-    if (argv[2] === "--internal-pdf-process" || argv[2] === "--internal-process-guard") {
+    if (
+      argv[2] === "--internal-pdf-process" ||
+      argv[2] === "--internal-process-guard" ||
+      argv[2] === "--internal-mcp-stdio-guard"
+    ) {
       return argv;
     }
 
@@ -161,6 +231,8 @@
       }
       if (expectValueFor) {
         if (expectValueFor === "provider") cliState.provider = arg.trim().toLowerCase();
+        else if (expectValueFor === "base-url") cliState.baseUrl = arg.trim();
+        else if (expectValueFor === "api-key") cliState.apiKey = arg.trim();
         else if (expectValueFor === "model") cliState.model = arg.trim();
         else if (expectValueFor === "max-tokens" || expectValueFor === "max-output-tokens") {
           const n = parsePositiveTokens(arg);
@@ -199,6 +271,12 @@
         if (name === "provider") {
           if (inlineVal !== undefined) cliState.provider = inlineVal.trim().toLowerCase();
           else expectValueFor = "provider";
+        } else if (name === "base-url") {
+          if (inlineVal !== undefined) cliState.baseUrl = inlineVal.trim();
+          else expectValueFor = "base-url";
+        } else if (name === "api-key") {
+          if (inlineVal !== undefined) cliState.apiKey = inlineVal.trim();
+          else expectValueFor = "api-key";
         } else if (name === "model") {
           if (inlineVal !== undefined) cliState.model = inlineVal.trim();
           else expectValueFor = "model";
@@ -293,7 +371,7 @@
     if (!kind) {
       if (hasAnthropicEnv) kind = "anthropic";
       else if (hasOpenaiEnv) kind = "openai";
-      else if (hasQoderEnv) kind = "anthropic";
+      else if (hasQoderEnv || cliState.baseUrl || cliState.apiKey) kind = "anthropic";
       else return null;
     }
 
@@ -311,10 +389,12 @@
 
     if (protocol === "anthropic") {
       rawBaseUrl =
+        cliState.baseUrl ||
         (process.env.ANTHROPIC_BASE_URL || "").trim() ||
         (process.env.QODER_BASE_URL || "").trim() ||
         "https://api.anthropic.com";
       rawApiKey =
+        cliState.apiKey ||
         (process.env.ANTHROPIC_API_KEY || "").trim() ||
         (process.env.QODER_API_KEY || "").trim();
       envModel =
@@ -322,10 +402,12 @@
         (process.env.QODER_MODEL || "").trim();
     } else {
       rawBaseUrl =
+        cliState.baseUrl ||
         (process.env.OPENAI_BASE_URL || "").trim() ||
         (process.env.QODER_BASE_URL || "").trim() ||
         "https://api.openai.com/v1";
       rawApiKey =
+        cliState.apiKey ||
         (process.env.OPENAI_API_KEY || "").trim() ||
         (process.env.QODER_API_KEY || "").trim();
       envModel =
@@ -335,6 +417,7 @@
 
     const baseUrl = normalizeBaseUrl(rawBaseUrl, protocol);
     const hasExplicitBaseUrl = Boolean(
+      cliState.baseUrl ||
       (protocol === "anthropic" && (process.env.ANTHROPIC_BASE_URL || "").trim()) ||
       (protocol !== "anthropic" && (process.env.OPENAI_BASE_URL || "").trim()) ||
       (process.env.QODER_BASE_URL || "").trim()
@@ -958,6 +1041,7 @@
     resolveAsset,
     listAssets,
     getRipgrepPath,
-    fallbackRipgrep
+    fallbackRipgrep,
+    rewriteSysctlInvocation
   };
 })();
