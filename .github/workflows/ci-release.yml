@@ -44,13 +44,13 @@ jobs:
         if: runner.os == 'Windows'
         with:
           python-version: "3.12"
-      - name: Fetch pinned upstream @qoder-ai/qodercli@1.2.0 bundle
+      - name: Fetch pinned upstream @qoder-ai/qodercli@1.2.2 bundle
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p .build/upstream
-          npm pack @qoder-ai/qodercli@1.2.0 --pack-destination .build/upstream
-          tar -xzf .build/upstream/qoder-ai-qodercli-1.2.0.tgz -C .build/upstream
+          npm pack @qoder-ai/qodercli@1.2.2 --ignore-scripts --pack-destination .build/upstream
+          tar -xzf .build/upstream/qoder-ai-qodercli-1.2.2.tgz -C .build/upstream
           QODER_SOURCE_JS=$(node -p 'require("path").resolve(".build/upstream/package/bundle/qodercli.js")')
           SLIM_QODER_UPSTREAM_DIR=$(node -p 'require("path").resolve(".build/upstream/package/bundle")')
           echo "QODER_SOURCE_JS=$QODER_SOURCE_JS" >> "$GITHUB_ENV"

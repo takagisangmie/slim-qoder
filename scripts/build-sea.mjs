@@ -3,6 +3,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
+import { upstreamBundle } from "./upstream.mjs";
 
 const { platform, arch } = process;
 const win = platform === "win32";
@@ -52,16 +53,9 @@ execFileSync(process.execPath, ["scripts/patch-bundle.mjs"], {
 });
 
 // Step 2: Collect upstream bundle assets (builtin skills, qoder skills, pdfium WASM, optional rg).
-const upstreamBundle = process.env.SLIM_QODER_UPSTREAM_DIR
-  ? path.resolve(process.env.SLIM_QODER_UPSTREAM_DIR)
-  : path.resolve(repoRoot, "../../qoder-cli/sample/npm/bundle");
-if (!fs.existsSync(path.join(upstreamBundle, "builtin"))) {
-  throw new Error(`Missing upstream builtin skills directory in ${upstreamBundle}`);
-}
 const seaAssets = {};
 
 function addDirAssets(dirPath, keyPrefix) {
-  if (!fs.existsSync(dirPath)) return;
   const entries = fs.readdirSync(dirPath, { recursive: true, withFileTypes: true });
   for (const ent of entries) {
     if (!ent.isFile()) continue;
@@ -76,13 +70,10 @@ addDirAssets(path.join(upstreamBundle, "builtin"), "packages/core/src/skills/bui
 addDirAssets(path.join(upstreamBundle, "qoder"), "packages/qoder/skills");
 
 const pdfiumWasm = path.join(upstreamBundle, "pdfium", "pdfium.esm.wasm");
-if (fs.existsSync(pdfiumWasm)) {
-  seaAssets["packages/core/src/utils/pdfium/pdfium.esm.wasm"] = pdfiumWasm;
-}
-
-const codemodeWorker = path.join(upstreamBundle, "codemode-worker.mjs");
-if (fs.existsSync(codemodeWorker)) {
-  seaAssets["packages/core/src/codemode/codemode-worker.mjs"] = codemodeWorker;
+seaAssets["packages/core/src/utils/pdfium/pdfium.esm.wasm"] = pdfiumWasm;
+seaAssets["packages/core/src/codemode/codemode-worker.mjs"] = path.join(upstreamBundle, "codemode-worker.mjs");
+if (Object.keys(seaAssets).length !== 18 || Object.values(seaAssets).some(file => !fs.statSync(file).size)) {
+  throw new Error("Expected 18 non-empty Qoder 1.2.2 SEA assets");
 }
 
 // Optional bundled ripgrep binary.

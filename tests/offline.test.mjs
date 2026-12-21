@@ -179,11 +179,11 @@ function writeResponsesSseOk(res, text) {
 test("CJS bundle --version and --help", async () => {
   const v1 = await runCli(["--version"]);
   assert.equal(v1.code, 0, v1.stderr);
-  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.0-slim.6");
+  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.2-slim.1");
 
   const v2 = await runCli(["-version"]);
   assert.equal(v2.code, 0, v2.stderr);
-  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.0-slim.6");
+  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.2-slim.1");
 
   const h = await runCli(["--help"]);
   assert.equal(h.code, 0, h.stderr);
@@ -456,7 +456,7 @@ test("SSE unexpected EOF and HTTP 502 retry cleanly without corrupting history",
   }
 });
 
-async function checkAnthropicTimeout({ idle = false, exe } = {}) {
+async function checkAnthropicTimeout({ idle = false, heartbeat = false, exe } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-qoder-timeout-"));
   const workDir = path.join(tmp, "work");
   const homeDir = path.join(tmp, "home");
@@ -471,6 +471,9 @@ async function checkAnthropicTimeout({ idle = false, exe } = {}) {
     if (idle) {
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.write('event: message_start\ndata: {"type":"message_start","message":{"id":"msg_idle","type":"message","role":"assistant","model":"claude-sonnet-4-5","content":[]}}\n\n');
+    } else if (heartbeat) {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(": ping\n\n");
     }
     watchdog = setTimeout(() => {
       timedOutOnServer = true;
@@ -508,6 +511,63 @@ test("Anthropic custom stream retries a stalled first payload", () => checkAnthr
 test("Anthropic custom stream retries idle SSE before output", () => checkAnthropicTimeout({ idle: true }));
 test("SEA retries a stalled first payload under restricted PATH", { skip: !targetExe },
   () => checkAnthropicTimeout({ exe: targetExe }));
+test("SEA retries after an Anthropic SSE heartbeat with no payload", { skip: !targetExe },
+  () => checkAnthropicTimeout({ exe: targetExe, heartbeat: true }));
+
+test("SEA Anthropic Read roundtrip and non-retryable HTTP 400", { skip: !targetExe }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-qoder-sea-tool-"));
+  const cwd = path.join(tmp, "work");
+  const home = path.join(tmp, "home");
+  fs.mkdirSync(cwd);
+  fs.mkdirSync(home);
+  const file = path.join(cwd, "probe.txt");
+  fs.writeFileSync(file, "ROUNDTRIP_FILE_CONTENT\n");
+  let reject = false;
+  const mock = await withMockServer((req, res, body, attempt) => {
+    if (reject) {
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { type: "invalid_request_error", message: "invalid field: first payload timeout" } }));
+      return;
+    }
+    if (attempt !== 1) return writeAnthropicSseOk(res, "TOOL_ROUNDTRIP_OK");
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    for (const event of [
+      { type: "message_start", message: { id: "msg_tool", type: "message", role: "assistant", model: body.model, content: [], usage: { input_tokens: 8, output_tokens: 1 } } },
+      { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "read_probe", name: "Read", input: {} } },
+      { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify({ file_path: file }) } },
+      { type: "content_block_stop", index: 0 },
+      { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 8 } },
+      { type: "message_stop" }
+    ]) res.write("event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n");
+    res.end();
+  });
+  try {
+    const env = makeIsolatedEnv(home, {
+      ANTHROPIC_BASE_URL: mock.baseUrl,
+      ANTHROPIC_API_KEY: "sk-ant-roundtrip",
+      ANTHROPIC_MODEL: "claude-sonnet-4-5"
+    });
+    env.PATH = process.platform === "win32" ? path.join(env.SystemRoot, "System32") : "/usr/bin:/bin";
+    const opts = { cwd, env, exe: targetExe, prefixArgs: [], timeoutMs: 30000 };
+    const result = await runCli(["-p", "--dangerously-skip-permissions", "read probe.txt"], opts);
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, /TOOL_ROUNDTRIP_OK/);
+    assert.equal(mock.requests.length, 2);
+    const reply = mock.requests[1].body.messages.at(-1).content.find(c => c.type === "tool_result");
+    assert.equal(reply.tool_use_id, "read_probe");
+    assert.notEqual(reply.is_error, true);
+    assert.match(JSON.stringify(reply.content), /ROUNDTRIP_FILE_CONTENT/);
+    reject = true;
+    const failed = await runCli(["-p", "--dangerously-skip-permissions", "reject this request"], opts);
+    assert.notEqual(failed.code, 0);
+    assert.match(failed.stderr + failed.stdout, /400|invalid field/);
+    assert.deepEqual(mock.requests.map(r => r.url), Array(3).fill("/v1/messages"));
+    assert.deepEqual(fs.readdirSync(cwd), ["probe.txt"]);
+  } finally {
+    await mock.close();
+    cleanRmSync(tmp);
+  }
+});
 
 test("Standalone SEA binary in clean temp dir under restricted PATH", { skip: !targetExe }, async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-qoder-sea-"));
@@ -540,7 +600,7 @@ test("Standalone SEA binary in clean temp dir under restricted PATH", { skip: !t
 
     const v = await runCli(["--version"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
     assert.equal(v.code, 0, v.stderr);
-    assert.equal(v.stdout.trim(), "slim-qoder 1.2.0-slim.6");
+    assert.equal(v.stdout.trim(), "slim-qoder 1.2.2-slim.1");
 
     const h = await runCli(["--help"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
     assert.equal(h.code, 0, h.stderr);

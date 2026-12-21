@@ -86,8 +86,8 @@
     process.env.IS_BINARY = "true";
   }
 
-  const VERSION = "1.2.0-slim.6";
-  const DISPLAY_VERSION = "slim-qoder 1.2.0-slim.6";
+  const VERSION = "1.2.2-slim.1";
+  const DISPLAY_VERSION = "slim-qoder 1.2.2-slim.1";
   const DEFAULT_CONTEXT_WINDOW = 500000;
   const DEFAULT_MAX_TOKENS = 131072;
 
@@ -779,8 +779,7 @@
     if (runningInSea) return null;
     const candidates = [
       process.env.SLIM_QODER_UPSTREAM_DIR,
-      path.resolve(__dirname, "..", ".build", "upstream", "package", "bundle"),
-      path.resolve(__dirname, "..", "..", "..", "qoder-cli", "sample", "npm", "bundle")
+      path.resolve(__dirname, "..", ".build", "upstream", "package", "bundle")
     ].filter(Boolean);
     for (const c of candidates) {
       if (fs.existsSync(path.join(c, "builtin")) && fs.existsSync(path.join(c, "qoder"))) {
