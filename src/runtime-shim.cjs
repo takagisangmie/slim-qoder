@@ -86,8 +86,8 @@
     process.env.IS_BINARY = "true";
   }
 
-  const VERSION = "1.2.0-slim.5";
-  const DISPLAY_VERSION = "slim-qoder 1.2.0-slim.5";
+  const VERSION = "1.2.0-slim.6";
+  const DISPLAY_VERSION = "slim-qoder 1.2.0-slim.6";
   const DEFAULT_CONTEXT_WINDOW = 500000;
   const DEFAULT_MAX_TOKENS = 131072;
 
@@ -452,12 +452,29 @@
     };
   }
 
+  // Node clamps overflowing setTimeout delays to 1 ms. Reject those overrides.
+  function streamTimeoutMs(raw) {
+    const value = raw?.trim();
+    const ms = /^\d+$/.test(value) ? Number(value) : 0;
+    return ms > 0 && ms <= 0x7fffffff ? ms : 600000;
+  }
+
+  // The outer custom provider timer can fire before any HTTP status exists.
+  // Only the transport's own stream errors qualify, never an HTTP error body.
+  function isCustomStreamFailure(error) {
+    return error.operation === "inference.custom.stream" &&
+      (error.statusCode === undefined || error.statusCode === 200) &&
+      /: (first payload timeout|stream idle timeout|missing response body)$/.test(error.message);
+  }
+
   function buildDirectProviderEntry(dp) {
     return {
       protocol: dp.protocol,
       authType: dp.authType,
       baseUrl: dp.baseUrl,
       apiKey: dp.apiKey,
+      firstPayloadTimeoutMs: streamTimeoutMs(process.env.QODER_FIRST_PAYLOAD_TIMEOUT_MS),
+      streamIdleTimeoutMs: streamTimeoutMs(process.env.QODER_STREAM_IDLE_TIMEOUT_MS),
       displayName: dp.providerId,
       model: dp.modelId,
       models: [
@@ -1033,6 +1050,7 @@
     parsePositiveTokens,
     getEffectiveContextWindow,
     getEffectiveMaxTokens,
+    isCustomStreamFailure,
     getDirectProviderConfig,
     injectDirectProvider,
     getDirectProvidersJson,

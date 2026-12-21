@@ -1,6 +1,6 @@
 {
   "name": "slim-qoder",
-  "version": "1.2.0-slim.5",
+  "version": "1.2.0-slim.6",
   "private": true,
   "type": "module",
   "description": "Zero-telemetry standalone Node 24 SEA build of Qoder CLI",

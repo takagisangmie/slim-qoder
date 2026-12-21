@@ -179,11 +179,11 @@ function writeResponsesSseOk(res, text) {
 test("CJS bundle --version and --help", async () => {
   const v1 = await runCli(["--version"]);
   assert.equal(v1.code, 0, v1.stderr);
-  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.0-slim.5");
+  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.0-slim.6");
 
   const v2 = await runCli(["-version"]);
   assert.equal(v2.code, 0, v2.stderr);
-  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.0-slim.5");
+  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.0-slim.6");
 
   const h = await runCli(["--help"]);
   assert.equal(h.code, 0, h.stderr);
@@ -221,6 +221,29 @@ test("Runtime shim telemetry blocker, argv normalization, and JS ripgrep fallbac
         assert.equal(cfg.protocol, "openai");
         assert.equal(cfg.baseUrl, "http://127.0.0.1:9999/v1");
         assert.equal(cfg.apiKey, "sk-cli-test");
+        const direct = () => JSON.parse(s.getDirectProvidersJson("{}")).providers[cfg.providerId];
+        assert.equal(direct().firstPayloadTimeoutMs, 600000);
+        assert.equal(direct().streamIdleTimeoutMs, 600000);
+        process.env.QODER_FIRST_PAYLOAD_TIMEOUT_MS = " 4321 ";
+        process.env.QODER_STREAM_IDLE_TIMEOUT_MS = "6789";
+        const injected = s.injectDirectProvider({}).providers[cfg.providerId];
+        assert.equal(injected.firstPayloadTimeoutMs, 4321);
+        assert.equal(injected.streamIdleTimeoutMs, 6789);
+        const operation = "inference.custom.stream";
+        for (const reason of ["first payload timeout", "stream idle timeout", "missing response body"]) {
+          const message = operation + ": " + reason;
+          assert.ok(s.isCustomStreamFailure({ operation, message }));
+          assert.ok(s.isCustomStreamFailure({ operation, message, statusCode: 200 }));
+          assert.ok(!s.isCustomStreamFailure({ operation, message, statusCode: 400 }));
+          assert.ok(!s.isCustomStreamFailure({ operation: "unrelated", message }));
+        }
+        assert.ok(!s.isCustomStreamFailure({ operation, message: operation + ": invalid SSE event" }));
+        for (const invalid of ["", "0", "-1", "1.5", "2k", "2147483648"]) {
+          process.env.QODER_FIRST_PAYLOAD_TIMEOUT_MS = invalid;
+          process.env.QODER_STREAM_IDLE_TIMEOUT_MS = invalid;
+          assert.equal(direct().firstPayloadTimeoutMs, 600000);
+          assert.equal(direct().streamIdleTimeoutMs, 600000);
+        }
         const darwinFile = s.rewriteSysctlInvocation("file", ["sysctl", ["-n", "sysctl.proc_translated"]], "darwin", (p) => p === "/usr/sbin/sysctl");
         assert.equal(darwinFile[0], "/usr/sbin/sysctl");
         const darwinShell = s.rewriteSysctlInvocation("shell", ["sysctl -n vm.pagesize", { env: { PATH: "/usr/bin:/bin" } }], "darwin", (p) => p === "/usr/sbin/sysctl");
@@ -235,7 +258,7 @@ test("Runtime shim telemetry blocker, argv normalization, and JS ripgrep fallbac
         assert.match(matches[0], /hello\\.ts:1:/);
         `
       ],
-      { cwd: tmp, prefixArgs: [] }
+      { cwd: tmp, prefixArgs: [], env: makeIsolatedEnv(tmp) }
     );
     assert.equal(check.code, 0, check.stderr);
   } finally {
@@ -433,6 +456,59 @@ test("SSE unexpected EOF and HTTP 502 retry cleanly without corrupting history",
   }
 });
 
+async function checkAnthropicTimeout({ idle = false, exe } = {}) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-qoder-timeout-"));
+  const workDir = path.join(tmp, "work");
+  const homeDir = path.join(tmp, "home");
+  fs.mkdirSync(workDir);
+  fs.mkdirSync(homeDir);
+  let stalled, watchdog, timedOutOnServer = false;
+  const mock = await withMockServer((req, res, body, attempt) => {
+    if (attempt !== 1) return writeAnthropicSseOk(res, "TIMEOUT_RECOVERED_OK");
+    // Hold the first request open. Only the client should abort it. For idle
+    // timeouts send a real SSE event without committing any assistant output.
+    stalled = res;
+    if (idle) {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write('event: message_start\ndata: {"type":"message_start","message":{"id":"msg_idle","type":"message","role":"assistant","model":"claude-sonnet-4-5","content":[]}}\n\n');
+    }
+    watchdog = setTimeout(() => {
+      timedOutOnServer = true;
+      res.destroy();
+    }, 6000);
+    res.once("close", () => clearTimeout(watchdog));
+  });
+  try {
+    const env = makeIsolatedEnv(homeDir, {
+      ANTHROPIC_BASE_URL: mock.baseUrl,
+      ANTHROPIC_API_KEY: "sk-ant-timeout",
+      ANTHROPIC_MODEL: "claude-sonnet-4-5",
+      QODER_FIRST_PAYLOAD_TIMEOUT_MS: idle ? "20000" : "800",
+      QODER_STREAM_IDLE_TIMEOUT_MS: idle ? "800" : "20000"
+    });
+    if (exe) env.PATH = process.platform === "win32" ? path.join(env.SystemRoot, "System32") : "/usr/bin:/bin";
+    const result = await runCli(["-p", "--dangerously-skip-permissions", "retry stalled stream"], {
+      cwd: workDir, env, timeoutMs: 30000, ...(exe ? { exe, prefixArgs: [] } : {})
+    });
+    assert.equal(result.code, 0, result.stderr + result.stdout);
+    assert.equal(timedOutOnServer, false, "watchdog fired before the configured client timeout");
+    assert.ok(stalled?.destroyed, "first connection should have been cancelled");
+    assert.match(result.stdout, /TIMEOUT_RECOVERED_OK/);
+    assert.deepEqual(mock.requests.map(r => r.url), ["/v1/messages", "/v1/messages"]);
+    assert.deepEqual(mock.requests[1].body.messages, mock.requests[0].body.messages);
+  } finally {
+    clearTimeout(watchdog);
+    stalled?.destroy();
+    await mock.close();
+    cleanRmSync(tmp);
+  }
+}
+
+test("Anthropic custom stream retries a stalled first payload", () => checkAnthropicTimeout());
+test("Anthropic custom stream retries idle SSE before output", () => checkAnthropicTimeout({ idle: true }));
+test("SEA retries a stalled first payload under restricted PATH", { skip: !targetExe },
+  () => checkAnthropicTimeout({ exe: targetExe }));
+
 test("Standalone SEA binary in clean temp dir under restricted PATH", { skip: !targetExe }, async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-qoder-sea-"));
   const workDir = path.join(tmp, "clean-work");
@@ -464,7 +540,7 @@ test("Standalone SEA binary in clean temp dir under restricted PATH", { skip: !t
 
     const v = await runCli(["--version"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
     assert.equal(v.code, 0, v.stderr);
-    assert.equal(v.stdout.trim(), "slim-qoder 1.2.0-slim.5");
+    assert.equal(v.stdout.trim(), "slim-qoder 1.2.0-slim.6");
 
     const h = await runCli(["--help"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
     assert.equal(h.code, 0, h.stderr);

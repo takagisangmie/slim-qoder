@@ -2,7 +2,7 @@
 
 [English](README.md) · [Apache-2.0](LICENSE) · [Notice](NOTICE) · [补丁清单](PATCHES.md) · [第三方声明](THIRD-PARTY-NOTICES.md)
 
-**`slim-qoder 1.2.0-slim.5`** 是直接基于上游 `@qoder-ai/qodercli` (`1.2.0`) npm 发布包（`qodercli.js`）裁剪并构建的独立 Node 24 Single Executable Application (SEA) CLI，保留上游 Apache-2.0 版权与机械工作区安全边界，彻底移除遥测、远程配置、自动更新和 Qoder Cloud / OAuth 登录门控。
+**`slim-qoder 1.2.0-slim.6`** 是直接基于上游 `@qoder-ai/qodercli` (`1.2.0`) npm 发布包（`qodercli.js`）裁剪并构建的独立 Node 24 Single Executable Application (SEA) CLI，保留上游 Apache-2.0 版权与机械工作区安全边界，彻底移除遥测、远程配置、自动更新和 Qoder Cloud / OAuth 登录门控。
 
 ## 核心特性
 

@@ -57,13 +57,13 @@ replaceExact(
 replaceExact(
   "version-helper",
   'function $b(){return Xle&&"UNKNOWN"!==Xle?Xle:"1.2.0"}',
-  'function $b(){return globalThis.__SLIM_QODER__?.version??"1.2.0-slim.5"}'
+  'function $b(){return globalThis.__SLIM_QODER__?.version??"1.2.0-slim.6"}'
 );
 
 replaceExact(
   "cli-options-provider-max-tokens",
   '.option("--settings <json>",_$d("Fig1EW4bCxUIMFo7NCY4VT0fGwUIKlQneiEmGiNaDlErF3waeiE9GStaHxAVLBM7KGc9GyITARRBDmAbFGcnATwTARY=")).version(await to(),"-v, --version")',
-  '.option("--settings <json>",_$d("Fig1EW4bCxUIMFo7NCY4VT0fGwUIKlQneiEmGiNaDlErF3waeiE9GStaHxAVLBM7KGc9GyITARRBDmAbFGcnATwTARY=")).option("--provider <provider>","Select inference provider (anthropic, openai, responses)").option("--base-url <url>","Override provider API base URL").option("--api-key <key>","Override provider API key").option("--max-tokens <size>","Set maximum model output tokens").version(globalThis.__SLIM_QODER__?.displayVersion??"slim-qoder 1.2.0-slim.5","-v, --version")'
+  '.option("--settings <json>",_$d("Fig1EW4bCxUIMFo7NCY4VT0fGwUIKlQneiEmGiNaDlErF3waeiE9GStaHxAVLBM7KGc9GyITARRBDmAbFGcnATwTARY=")).option("--provider <provider>","Select inference provider (anthropic, openai, responses)").option("--base-url <url>","Override provider API base URL").option("--api-key <key>","Override provider API key").option("--max-tokens <size>","Set maximum model output tokens").version(globalThis.__SLIM_QODER__?.displayVersion??"slim-qoder 1.2.0-slim.6","-v, --version")'
 );
 
 replaceExact(
@@ -88,7 +88,7 @@ replaceExact(
 replaceExact(
   "WqA-defaults-500k-128k",
   'bdA=128e3,x$r=128e3,F$r=2e5,hde=32e3,U$r=18e4',
-  'bdA=globalThis.__SLIM_QODER__?.getEffectiveContextWindow?.()??5e5,x$r=bdA,F$r=bdA,hde=globalThis.__SLIM_QODER__?.getEffectiveMaxTokens?.()??131072,U$r=18e4'
+  'bdA=globalThis.__SLIM_QODER__?.getEffectiveContextWindow?.()??5e5,x$r=bdA,F$r=bdA,hde=globalThis.__SLIM_QODER__?.getEffectiveMaxTokens?.()??131072,U$r=600000'
 );
 
 replaceExact(
@@ -310,7 +310,36 @@ replaceExact(
   'let i=t?await I9i(A,a):await(await Promise.resolve().then(()=>(C9i(),w9i))).readWasmPDF(A,a,void 0,n.metrics).catch(async e=>{if("images"===A.mode&&e&&/photon-node|sharp/i.test(String(e.message||e)))return(await Promise.resolve().then(()=>(C9i(),w9i))).readWasmPDF({...A,mode:"text"},a,void 0,n.metrics);throw e});'
 );
 
-// 7. SSE unexpected EOF & 502 retry resilience.
+// 7. Stream deadlines and retry resilience. Keep transport retries disabled for
+// streams: the runner owns replay safety, attempt limits and backoff.
+replaceExact(
+  "JdA-stream-defaults",
+  'SAe=12e4,D0e=3e5',
+  'SAe=600000,D0e=600000'
+);
+
+replaceExact(
+  "m7a-stream-first-payload",
+  'm7a={idempotent:!1,maxAttempts:1,connectTimeoutMs:3e3,firstPayloadTimeoutMs:6e4}',
+  'm7a={idempotent:!1,maxAttempts:1,connectTimeoutMs:3e3,firstPayloadTimeoutMs:600000}'
+);
+
+// Missing bodies carry di (malformed_response). Classify this narrow case
+// before the protocol rejection in grc/vaa and CustomProvider.withErrorCodes.
+replaceExact(
+  "vU-custom-stream-network-error",
+  'let e=void 0!==A.code?irc.get(A.code):void 0;if(void 0!==e)return{kind:e,status:A.statusCode,code:A.code,requestId:A.requestId}',
+  'if(A.code===di&&globalThis.__SLIM_QODER__.isCustomStreamFailure(A))return{kind:"network",status:A.statusCode,code:BR,requestId:A.requestId};let e=void 0!==A.code?irc.get(A.code):void 0;if(void 0!==e)return{kind:e,status:A.statusCode,code:A.code,requestId:A.requestId}'
+);
+
+// Match the original HA in the cause chain even when no phase survived.
+// Preserve retryFetchErrors, the remote status check and the delivery guards.
+replaceExact(
+  "vaa-custom-stream-retry",
+  'if(t.some(A=>A instanceof HA&&200===A.statusCode&&"inference.remoteChat.stream"===A.operation&&/: (first payload timeout|stream idle timeout|missing response body)$/.test(A.message)))return e;',
+  'if(t.some(A=>A instanceof HA&&(globalThis.__SLIM_QODER__.isCustomStreamFailure(A)||200===A.statusCode&&"inference.remoteChat.stream"===A.operation&&/: (first payload timeout|stream idle timeout|missing response body)$/.test(A.message))))return e;'
+);
+
 replaceExact(
   "YCa-premature-close",
   '"FAILEDTOOPENSOCKET"])',
