@@ -2,13 +2,19 @@
 
 [简体中文](README.zh-CN.md) · [Apache-2.0](LICENSE) · [Notice](NOTICE) · [Patch Manifest](PATCHES.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-**`slim-qoder 1.2.2-slim.1`** is a trimmed, standalone Node 24 Single Executable Application (SEA) CLI built directly from the upstream `@qoder-ai/qodercli` (`1.2.2`) npm bundle (`qodercli.js`), preserving upstream Apache-2.0 notices and mechanical workspace safety while removing all telemetry, update checks, and Qoder Cloud / OAuth lock-in walls.
+**`slim-qoder 1.2.2-slim.2`** is a trimmed, standalone Node 24 Single Executable Application (SEA) CLI built directly from the upstream `@qoder-ai/qodercli` (`1.2.2`) npm bundle (`qodercli.js`), preserving upstream Apache-2.0 notices and mechanical workspace safety while removing all telemetry, update checks, and Qoder Cloud / OAuth lock-in walls.
 
 ## Upstream changes through 1.2.2
 
 Compared with 1.2.0, the 1.2.1–1.2.2 update adds session commands for adding and removing MCP servers (`mcp_add_server` and `mcp_remove_server`), local code review settings in `code-review-state.json` and a `ReportFindings` tool. These are cumulative bundle changes. The intermediate 1.2.1 package was not examined separately.
 
 The streaming transport now has a separate response header timeout. This build gives headers, the first payload and idle streams a 600000 ms default. Set `QODER_FIRST_PAYLOAD_TIMEOUT_MS` and `QODER_STREAM_IDLE_TIMEOUT_MS` to override the provider timers in milliseconds. A stalled stream before output can retry, including when only SSE comments arrived. A rejected HTTP 400 request fails immediately.
+
+## Interactive use on Windows
+
+In cmd.exe or PowerShell, set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` and launch `slim-qoder` without `-p`. Optional `*_BASE_URL` and `*_MODEL` select the endpoint and model. The home card shows `Direct` with the active provider and model. Confirm workspace trust only for a folder you trust. With no provider configured, startup prints local setup instructions.
+
+The Windows ConPTY tests use Python 3.12 and `pwsh.exe`. They run against local SSE mocks with the console's existing code page, including CP936. They check English and Chinese prompts, tool results, slash commands, exit and Ctrl+C, and verify that the code pages and console modes are restored.
 
 ## Key Features
 

@@ -54,13 +54,13 @@ replaceExact(
 replaceExact(
   "version-helper",
   'function bb(){return mle&&"UNKNOWN"!==mle?mle:"1.2.2"}',
-  'function bb(){return globalThis.__SLIM_QODER__?.version??"1.2.2-slim.1"}'
+  'function bb(){return globalThis.__SLIM_QODER__?.version??"1.2.2-slim.2"}'
 );
 
 replaceExact(
   "cli-options-provider-max-tokens",
   '.option("--settings <json>",_$d("Hh4yIBg1DzUfMQMJPBA/ZEsxHyUfKw0VchchK1V0CnE8FiUochc6KF10GzACLUoJIFE6KlQ9BTRWDzkpHFEgMEo9BTY=")).version(await Zi(),"-v, --version")',
-  '.option("--settings <json>",_$d("Hh4yIBg1DzUfMQMJPBA/ZEsxHyUfKw0VchchK1V0CnE8FiUochc6KF10GzACLUoJIFE6KlQ9BTRWDzkpHFEgMEo9BTY=")).option("--provider <provider>","Select inference provider (anthropic, openai, responses)").option("--base-url <url>","Override provider API base URL").option("--api-key <key>","Override provider API key").option("--max-tokens <size>","Set maximum model output tokens").version(globalThis.__SLIM_QODER__?.displayVersion??"slim-qoder 1.2.2-slim.1","-v, --version")'
+  '.option("--settings <json>",_$d("Hh4yIBg1DzUfMQMJPBA/ZEsxHyUfKw0VchchK1V0CnE8FiUochc6KF10GzACLUoJIFE6KlQ9BTRWDzkpHFEgMEo9BTY=")).option("--provider <provider>","Select inference provider (anthropic, openai, responses)").option("--base-url <url>","Override provider API base URL").option("--api-key <key>","Override provider API key").option("--max-tokens <size>","Set maximum model output tokens").version(globalThis.__SLIM_QODER__?.displayVersion??"slim-qoder 1.2.2-slim.2","-v, --version")'
 );
 
 replaceExact(
@@ -159,6 +159,30 @@ replaceExact(
   "MHt-no-qoder-login-gate",
   'async function $Nt(A,e){if("qoder-oauth"===A&&!e){try{await tZe(S3())}catch(A){throw A instanceof Ep&&"invalid_grant"===A.code?new oNe(_$d("HB4nZFQ7DDYTIUoPPFGR8xgGHj9WJRsJNhQhJ1Q9Sz0ZIgMIMlE8Nhh7Bz4RLAQ=")):A}return}let t=rWu(A,e);if(t)throw t}',
   'async function $Nt(){return}'
+);
+
+// Only intercept interactive startup. A settings-based provider can also be
+// configured without any CLI flags or environment variables.
+replaceExact(
+  "tui-local-setup",
+  'let u=new KEt(E,c.merged),C=zao(Q,A),w={...E.preload,interactiveUI:C,',
+  'let u=new KEt(E,c.merged),C=zao(Q,A);if(C&&"interactive"===Q.kind&&!globalThis.__SLIM_QODER__.getDirectProviderConfig()&&!Object.keys(c.merged.providers??{}).length){Ec("slim-qoder: Set ANTHROPIC_API_KEY, OPENAI_API_KEY or QODER_API_KEY, or configure a direct provider with --provider and --base-url.\\n");await Zp();process.exit(2)}let w={...E.preload,interactiveUI:C,'
+);
+
+// Wra can see a fresh settings merge without the injected useExternal flag.
+// Take its external refreshAuth branch, retaining the normal ready/error states.
+replaceExact(
+  "tui-direct-auth",
+  'if(!zNt(t)||A.merged.security.auth.useExternal)try{await e.refreshAuth(t,',
+  'if(!zNt(t)||A.merged.security.auth.useExternal||globalThis.__SLIM_QODER__.getDirectProviderConfig())try{await e.refreshAuth(t,'
+);
+
+// Keep the hooks in zna unconditional. Never show the cloud endpoint or pass
+// a provider config containing credentials to the home card.
+replaceExact(
+  "tui-direct-status",
+  'B=e.originOf(IR);return(0,ml.jsx)(wRd,{...t,auth:l?',
+  'dp=globalThis.__SLIM_QODER__.getDirectProviderConfig(),B=dp?void 0:e.originOf(IR);return(0,ml.jsx)(wRd,{...t,auth:dp?{label:"Direct",detail:dp.providerId+" / "+dp.modelId}:l?'
 );
 
 // 5. Zero Telemetry, Zero Metrics, Zero QCS, Zero Update Checks, Zero UMID, Zero Network Leaks.
@@ -440,7 +464,7 @@ for (const node of ast.body) {
 
 const importCount = ast.body.filter(node => node.type === "ImportDeclaration").length;
 const metaCount = edits.length - importCount;
-if (applied.size !== 49 || importCount !== 1841 || metaCount !== 43) {
+if (applied.size !== 52 || importCount !== 1841 || metaCount !== 43) {
   throw new Error("Unexpected 1.2.2 patch coverage: " + JSON.stringify({ anchors: applied.size, importCount, metaCount }));
 }
 edits.sort((a, b) => a.start - b.start);

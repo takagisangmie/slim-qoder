@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import test from "node:test";
+import { stripVTControlCharacters } from "node:util";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 const bundlePath = path.join(repoRoot, "dist", "slim-qoder.cjs");
@@ -127,13 +128,13 @@ async function withMockServer(handler) {
   };
 }
 
-function writeAnthropicSseOk(res, text) {
+function writeAnthropicSseOk(res, text, inputTokens = 100) {
   res.writeHead(200, {
     "content-type": "text/event-stream",
     "cache-control": "no-cache"
   });
   const events = [
-    ["message_start", { type: "message_start", message: { id: "msg_mock_1", type: "message", role: "assistant", model: "claude-sonnet-4-5", content: [], usage: { input_tokens: 100, output_tokens: 1, cache_creation_input_tokens: 50, cache_read_input_tokens: 0 } } }],
+    ["message_start", { type: "message_start", message: { id: "msg_mock_1", type: "message", role: "assistant", model: "claude-sonnet-4-5", content: [], usage: { input_tokens: inputTokens, output_tokens: 1, cache_creation_input_tokens: 50, cache_read_input_tokens: 0 } } }],
     ["content_block_start", { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }],
     ["content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } }],
     ["content_block_stop", { type: "content_block_stop", index: 0 }],
@@ -179,11 +180,11 @@ function writeResponsesSseOk(res, text) {
 test("CJS bundle --version and --help", async () => {
   const v1 = await runCli(["--version"]);
   assert.equal(v1.code, 0, v1.stderr);
-  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.2-slim.1");
+  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.2-slim.2");
 
   const v2 = await runCli(["-version"]);
   assert.equal(v2.code, 0, v2.stderr);
-  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.2-slim.1");
+  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.2-slim.2");
 
   const h = await runCli(["--help"]);
   assert.equal(h.code, 0, h.stderr);
@@ -491,7 +492,8 @@ async function checkAnthropicTimeout({ idle = false, heartbeat = false, exe } = 
     });
     if (exe) env.PATH = process.platform === "win32" ? path.join(env.SystemRoot, "System32") : "/usr/bin:/bin";
     const result = await runCli(["-p", "--dangerously-skip-permissions", "retry stalled stream"], {
-      cwd: workDir, env, timeoutMs: 30000, ...(exe ? { exe, prefixArgs: [] } : {})
+      // The server watchdog starts with the first request, independently of cold startup.
+      cwd: workDir, env, ...(exe ? { exe, prefixArgs: [] } : {})
     });
     assert.equal(result.code, 0, result.stderr + result.stdout);
     assert.equal(timedOutOnServer, false, "watchdog fired before the configured client timeout");
@@ -514,6 +516,119 @@ test("SEA retries a stalled first payload under restricted PATH", { skip: !targe
 test("SEA retries after an Anthropic SSE heartbeat with no payload", { skip: !targetExe },
   () => checkAnthropicTimeout({ exe: targetExe, heartbeat: true }));
 
+function writeReadTool(res, body, file) {
+  res.writeHead(200, { "content-type": "text/event-stream" });
+  for (const event of [
+    { type: "message_start", message: { id: "msg_tool", type: "message", role: "assistant", model: body.model, content: [], usage: { input_tokens: 8, output_tokens: 1 } } },
+    { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "read_probe", name: "Read", input: {} } },
+    { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify({ file_path: file }) } },
+    { type: "content_block_stop", index: 0 },
+    { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 8 } },
+    { type: "message_stop" }
+  ]) res.write("event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n");
+  res.end();
+}
+
+if (process.platform === "win32" && targetExe) {
+  test("Windows ConPTY local setup guidance without credentials", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-tui-"));
+    try {
+      const result = await runCli([], {
+        exe: "python", prefixArgs: ["-B", path.join(import.meta.dirname, "conpty.py"), targetExe],
+        env: makeIsolatedEnv(tmp, { PATH: process.env.PATH, PROBE_FLOW: "setup" }), cwd: tmp
+      });
+      const screen = stripVTControlCharacters(result.stdout);
+      assert.equal(result.code, 0, result.stderr + screen.slice(-750));
+      assert.match(screen, /ANTHROPIC_API_KEY/);
+      assert.match(screen, /OPENAI_API_KEY/);
+      assert.doesNotMatch(screen, /Not Login|Sign in to get started/);
+    } finally {
+      cleanRmSync(tmp);
+    }
+  });
+
+  for (const [provider, model, route, reply] of [
+    ["anthropic", "claude-direct-probe", "/v1/messages", writeAnthropicSseOk],
+    ["openai", "gpt-direct-probe", "/v1/chat/completions", writeOpenAiChatSseOk],
+    ["responses", "gpt-responses-probe", "/v1/responses", writeResponsesSseOk]
+  ]) {
+    test("Windows ConPTY interactive direct chat via " + provider, async () => {
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-tui-"));
+      const cwd = path.join(tmp, "work");
+      fs.mkdirSync(cwd);
+      const file = path.join(cwd, "probe.txt");
+      fs.writeFileSync(file, "CONPTY_CONTENT\n" + "Test line of file content for conversation compaction.\n".repeat(450));
+      let chats = 0;
+      const mock = await withMockServer((_req, res, body) => {
+        if (!body.tools?.length) return reply(res, "Mock title");
+        chats++;
+        if (provider === "anthropic" && chats === 2) return writeReadTool(res, body, file);
+        reply(res, chats === 1 ? "TUI_REPLY_OK" : "你好世界 TUI_CHINESE_OK", chats > 2 ? 16200 : 5000);
+      });
+      try {
+        const key = "sk-local-tui-probe";
+        const env = makeIsolatedEnv(tmp, {
+          PATH: process.env.PATH, // Find Python. The driver restricts PATH for the SEA.
+          PROBE_SHELL: provider === "openai" ? "pwsh.exe" : "cmd.exe",
+          PATHEXT: process.env.PATHEXT,
+          ProgramFiles: process.env.ProgramFiles,
+          LOCALAPPDATA: tmp,
+          APPDATA: tmp,
+          POWERSHELL_TELEMETRY_OPTOUT: "1",
+          PSModuleAnalysisCachePath: path.join(tmp, "module.cache"),
+          PROBE_FLOW: provider
+        });
+        delete env.NO_COLOR;
+        delete env.QODER_CLI_HOME;
+        const args = [];
+        if (provider === "anthropic") {
+          Object.assign(env, { ANTHROPIC_BASE_URL: mock.baseUrl, ANTHROPIC_API_KEY: key, ANTHROPIC_MODEL: model });
+        } else if (provider === "openai") {
+          Object.assign(env, { OPENAI_BASE_URL: mock.baseUrl + "/v1", OPENAI_API_KEY: key, OPENAI_MODEL: model });
+        } else {
+          args.push("--provider", provider, "--base-url", mock.baseUrl + "/v1", "--api-key", key, "-m", model);
+        }
+        const result = await runCli(args, {
+          exe: "python", prefixArgs: ["-B", path.join(import.meta.dirname, "conpty.py"), targetExe],
+          env, cwd, timeoutMs: 210000
+        });
+        const screen = stripVTControlCharacters(result.stdout).replace(/\s+/g, " ");
+        const states = screen.match(/CONSOLE_STATE \d+ \d+ \d+ \d+/g);
+        assert.equal(result.code, 0, result.stderr + screen.slice(-1800));
+        assert.doesNotMatch(screen, /Not Login|Please Auth|Sign in to (get started|continue)|sk-local-tui-probe/);
+        assert.ok(screen.includes("Direct " + provider + " / " + model), screen.slice(-2000));
+        assert.deepEqual([...new Set(mock.requests.map(r => r.url))], [route], screen.slice(-2000));
+        const messages = mock.requests.filter(r => r.body.tools?.length);
+        const { body, headers } = messages[0];
+        assert.equal(body.model, model);
+        assert.equal(headers["x-api-key"] ?? headers.authorization, provider === "anthropic" ? key : "Bearer " + key);
+        assert.match(JSON.stringify(body.messages ?? body.input), /\bhi\b/);
+        assert.match(screen, /TUI_REPLY_OK/);
+        assert.match(screen, /你好世界 TUI_CHINESE_OK/);
+        assert.match(screen, /─{5}/);
+        assert.match(screen, /ACTIVE 1\b/);
+        assert.match(screen, /SHELL_EXIT 0/);
+        assert.equal(states?.length, 2);
+        assert.equal(states[0], states[1], "code pages and console modes must be restored");
+        assert.equal(screen.match(/ATTACHED 1/g)?.length, 2);
+        assert.doesNotMatch(screen, /critical error|Could not verify the current directory|compaction failed/i);
+        assert.match(screen, /Interaction Summary/);
+        if (provider === "anthropic") {
+          assert.match(screen, /Keyboard Shortcuts/);
+          assert.match(screen, /Select Model/);
+          assert.match(screen, /Conversation compacted/);
+        }
+        assert.doesNotMatch(screen, /�|256-color support not detected|TERM=dumb/);
+        assert.ok(JSON.stringify(messages[1].body).includes("你好世界"));
+        if (provider === "anthropic") assert.match(JSON.stringify(messages[2].body.messages.at(-1)), /CONPTY_CONTENT/);
+      } finally {
+        await mock.close();
+        cleanRmSync(tmp);
+      }
+    });
+  }
+}
+
 test("SEA Anthropic Read roundtrip and non-retryable HTTP 400", { skip: !targetExe }, async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-qoder-sea-tool-"));
   const cwd = path.join(tmp, "work");
@@ -530,16 +645,7 @@ test("SEA Anthropic Read roundtrip and non-retryable HTTP 400", { skip: !targetE
       return;
     }
     if (attempt !== 1) return writeAnthropicSseOk(res, "TOOL_ROUNDTRIP_OK");
-    res.writeHead(200, { "content-type": "text/event-stream" });
-    for (const event of [
-      { type: "message_start", message: { id: "msg_tool", type: "message", role: "assistant", model: body.model, content: [], usage: { input_tokens: 8, output_tokens: 1 } } },
-      { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "read_probe", name: "Read", input: {} } },
-      { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify({ file_path: file }) } },
-      { type: "content_block_stop", index: 0 },
-      { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 8 } },
-      { type: "message_stop" }
-    ]) res.write("event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n");
-    res.end();
+    writeReadTool(res, body, file);
   });
   try {
     const env = makeIsolatedEnv(home, {
@@ -548,7 +654,9 @@ test("SEA Anthropic Read roundtrip and non-retryable HTTP 400", { skip: !targetE
       ANTHROPIC_MODEL: "claude-sonnet-4-5"
     });
     env.PATH = process.platform === "win32" ? path.join(env.SystemRoot, "System32") : "/usr/bin:/bin";
-    const opts = { cwd, env, exe: targetExe, prefixArgs: [], timeoutMs: 30000 };
+    // Use the suite's SEA startup budget. The request count below verifies
+    // that a rejected HTTP 400 is never retried.
+    const opts = { cwd, env, exe: targetExe, prefixArgs: [] };
     const result = await runCli(["-p", "--dangerously-skip-permissions", "read probe.txt"], opts);
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stdout, /TOOL_ROUNDTRIP_OK/);
@@ -600,7 +708,7 @@ test("Standalone SEA binary in clean temp dir under restricted PATH", { skip: !t
 
     const v = await runCli(["--version"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
     assert.equal(v.code, 0, v.stderr);
-    assert.equal(v.stdout.trim(), "slim-qoder 1.2.2-slim.1");
+    assert.equal(v.stdout.trim(), "slim-qoder 1.2.2-slim.2");
 
     const h = await runCli(["--help"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
     assert.equal(h.code, 0, h.stderr);

@@ -2,13 +2,19 @@
 
 [English](README.md) · [Apache-2.0](LICENSE) · [Notice](NOTICE) · [补丁清单](PATCHES.md) · [第三方声明](THIRD-PARTY-NOTICES.md)
 
-**`slim-qoder 1.2.2-slim.1`** 是直接基于上游 `@qoder-ai/qodercli` (`1.2.2`) npm 发布包（`qodercli.js`）裁剪并构建的独立 Node 24 Single Executable Application (SEA) CLI，保留上游 Apache-2.0 版权与机械工作区安全边界，彻底移除遥测、远程配置、自动更新和 Qoder Cloud / OAuth 登录门控。
+**`slim-qoder 1.2.2-slim.2`** 是直接基于上游 `@qoder-ai/qodercli` (`1.2.2`) npm 发布包（`qodercli.js`）裁剪并构建的独立 Node 24 Single Executable Application (SEA) CLI，保留上游 Apache-2.0 版权与机械工作区安全边界，彻底移除遥测、远程配置、自动更新和 Qoder Cloud / OAuth 登录门控。
 
 ## 上游 1.2.1 至 1.2.2 的累计变化
 
 对比 1.2.0 和 1.2.2 的发布包，可以看到会话新增了动态添加和移除 MCP 服务器的命令（`mcp_add_server` 和 `mcp_remove_server`），代码审查新增了本地配置文件 `code-review-state.json` 和 `ReportFindings` 工具。由于没有单独核对 1.2.1 发布包，这里只列出两版累计变化。
 
 新版流式传输单独设置响应头超时。本构建将响应头、首包和流空闲超时默认值统一为 600000 毫秒。可通过 `QODER_FIRST_PAYLOAD_TIMEOUT_MS` 和 `QODER_STREAM_IDLE_TIMEOUT_MS` 覆盖直连模型的首包和空闲计时器。输出前停流可重试，包括只收到 SSE 注释心跳的情况。HTTP 400 请求被拒绝时立即返回错误。
+
+## Windows 交互模式
+
+在 cmd.exe 或 PowerShell 中设置 `ANTHROPIC_API_KEY` 或 `OPENAI_API_KEY`，直接运行 `slim-qoder` 即可进入交互模式。可选的 `*_BASE_URL` 和 `*_MODEL` 用于指定服务地址和模型。主页显示 `Direct`、提供商及模型。首次打开工作区时，请只对可信目录确认授权。未配置提供商时，程序会显示本地配置说明。
+
+Windows ConPTY 测试使用 Python 3.12 和 `pwsh.exe`，连接本地模拟 SSE 服务，保持原始控制台代码页（包括 CP936）。测试覆盖中英文输入输出、工具结果、斜杠命令、退出和 Ctrl+C，并核对退出后的控制台模式和代码页。
 
 ## 核心特性
 

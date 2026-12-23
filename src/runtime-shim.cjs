@@ -86,8 +86,18 @@
     process.env.IS_BINARY = "true";
   }
 
-  const VERSION = "1.2.2-slim.1";
-  const DISPLAY_VERSION = "slim-qoder 1.2.2-slim.1";
+  // The interactive service can initialize the native UMID bridge independently
+  // of the patched startup helper. Use its built-in opt-out before it loads.
+  process.env.QODER_DISABLE_UMID_REPORT = "1";
+  // Windows console applications normally inherit no TERM. A pipe or an
+  // explicitly configured terminal must retain its original capabilities.
+  if (process.platform === "win32" && process.stdin.isTTY && process.stdout.isTTY && !process.env.TERM) {
+    process.env.TERM = "xterm-256color";
+    process.env.COLORTERM ||= "truecolor";
+  }
+
+  const VERSION = "1.2.2-slim.2";
+  const DISPLAY_VERSION = "slim-qoder 1.2.2-slim.2";
   const DEFAULT_CONTEXT_WINDOW = 500000;
   const DEFAULT_MAX_TOKENS = 131072;
 
@@ -422,7 +432,7 @@
       (protocol !== "anthropic" && (process.env.OPENAI_BASE_URL || "").trim()) ||
       (process.env.QODER_BASE_URL || "").trim()
     );
-    const apiKey = rawApiKey || (hasExplicitBaseUrl || rawKind ? "slim-local-key" : "");
+    const apiKey = rawApiKey || (hasExplicitBaseUrl ? "slim-local-key" : "");
     if (!apiKey) return null;
 
     let modelId = "";
