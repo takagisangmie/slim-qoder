@@ -553,7 +553,7 @@ if (process.platform === "win32" && targetExe) {
     ["responses", "gpt-responses-probe", "/v1/responses", writeResponsesSseOk]
   ]) {
     test("Windows ConPTY interactive direct chat via " + provider, async () => {
-      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-tui-"));
+      const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "slim-tui-")));
       const cwd = path.join(tmp, "work");
       fs.mkdirSync(cwd);
       const file = path.join(cwd, "probe.txt");
