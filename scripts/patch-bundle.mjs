@@ -54,13 +54,13 @@ replaceExact(
 replaceExact(
   "version-helper",
   'function bb(){return mle&&"UNKNOWN"!==mle?mle:"1.2.2"}',
-  'function bb(){return globalThis.__SLIM_QODER__?.version??"1.2.2-slim.2"}'
+  'function bb(){return globalThis.__SLIM_QODER__?.version??"1.2.2-slim.5"}'
 );
 
 replaceExact(
   "cli-options-provider-max-tokens",
   '.option("--settings <json>",_$d("Hh4yIBg1DzUfMQMJPBA/ZEsxHyUfKw0VchchK1V0CnE8FiUochc6KF10GzACLUoJIFE6KlQ9BTRWDzkpHFEgMEo9BTY=")).version(await Zi(),"-v, --version")',
-  '.option("--settings <json>",_$d("Hh4yIBg1DzUfMQMJPBA/ZEsxHyUfKw0VchchK1V0CnE8FiUochc6KF10GzACLUoJIFE6KlQ9BTRWDzkpHFEgMEo9BTY=")).option("--provider <provider>","Select inference provider (anthropic, openai, responses)").option("--base-url <url>","Override provider API base URL").option("--api-key <key>","Override provider API key").option("--max-tokens <size>","Set maximum model output tokens").version(globalThis.__SLIM_QODER__?.displayVersion??"slim-qoder 1.2.2-slim.2","-v, --version")'
+  '.option("--settings <json>",_$d("Hh4yIBg1DzUfMQMJPBA/ZEsxHyUfKw0VchchK1V0CnE8FiUochc6KF10GzACLUoJIFE6KlQ9BTRWDzkpHFEgMEo9BTY=")).option("--provider <provider>","Select inference provider (anthropic, openai, responses)").option("--base-url <url>","Override provider API base URL").option("--api-key <key>","Override provider API key").option("--max-tokens <size>","Set maximum model output tokens").version(globalThis.__SLIM_QODER__?.displayVersion??"slim-qoder 1.2.2-slim.5","-v, --version")'
 );
 
 replaceExact(
@@ -331,6 +331,62 @@ replaceExact(
   'let i=t?await CFi(A,a):await(await Promise.resolve().then(()=>(PFi(),yFi))).readWasmPDF(A,a,void 0,n.metrics).catch(async e=>{if("images"===A.mode&&e&&/photon-node|sharp/i.test(String(e.message||e)))return(await Promise.resolve().then(()=>(PFi(),yFi))).readWasmPDF({...A,mode:"text"},a,void 0,n.metrics);throw e});'
 );
 
+// Keep native scrollback untouched. In opt-in alternate mode, request drag
+// and SGR reports only, and enter the alternate screen before clearing it.
+replaceExact(
+  "tui-no-hover",
+  'qve=Nie(Fm.MOUSE_NORMAL)+Nie(Fm.MOUSE_BUTTON)+Nie(Fm.MOUSE_ANY)+Nie(Fm.MOUSE_SGR)',
+  'qve=Nie(Fm.MOUSE_BUTTON)+Nie(Fm.MOUSE_SGR)'
+);
+replaceExact(
+  "tui-preserve-scrollback",
+  'e.write("\x1b[2J\x1b[3J\x1b[H"+Vve+"\x1b[2J\x1b[H"+(t?qve:""))',
+  'e.write(Vve+"\x1b[2J\x1b[H"+(t?qve:""))'
+);
+replaceExact(
+  "tui-wheel-frame",
+  'let o=(0,QB.useRef)(new Map),s=(0,QB.useRef)(!1),a=(0,QB.useRef)({active:!1,id:null,offset:0}),g=(0,QB.useCallback)(()=>{s.current||(s.current=!0,setTimeout(()=>{s.current=!1;for(let[A,e]of o.current.entries()){let t=r.current.get(A);t&&t.scrollBy(e)}o.current.clear()},0))},[]),l=(0,QB.useRef)({count:0,lastTime:0}),B=(0,QB.useCallback)((A,e,t)=>{let i=Math.max(0,e-t);Vs.emit("user-scrolled",{isAtBottom:A>=i-.001})},[]),c=(A,e)=>{let t=1,i=Date.now();yf.isGhosttyTerminal()||(i-l.current.lastTime<50?(l.current.count+=1,t=Math.min(3,1+.1*Math.max(0,l.current.count-5))):l.current.count=0),l.current.lastTime=i;let n=("up"===A?-1:1)*t,s=pho(e,r.current);for(let e of s){let{scrollTop:t,scrollHeight:i,innerHeight:r}=e.getScrollState(),s=o.current.get(e.id)||0,a=t+s,l=a>.001,c=a<i-r-.001,Q=Math.round(s+n),I=Math.max(0,i-r),E=Math.max(0,Math.min(I,t+Q));if("up"===A&&l||"down"===A&&c)return o.current.set(e.id,Q),g(),B(E,i,r),!0}return!1};',
+  'let a=(0,QB.useRef)({active:!1,id:null,offset:0}),B=(0,QB.useCallback)((A,e,t)=>{let i=Math.max(0,e-t);Vs.emit("user-scrolled",{isAtBottom:A>=i-.001})},[]),queue=(0,QB.useMemo)(()=>globalThis.__SLIM_QODER__.createWheelQueue(r,pho,B),[B]),c=queue.enqueue;(0,QB.useEffect)(()=>queue.cancel,[queue]);'
+);
+
+// Scope the conversion to clip.exe, including Windows interop from WSL.
+// The separate PowerShell adapter explicitly reads UTF-8 from stdin.
+replaceExact(
+  "windows-clipboard-unicode",
+  'FKl={async copy(A){await MT("clip.exe",[],A)},copySync(A){TT("clip.exe",[],A)},',
+  'FKl={async copy(A){await MT("clip.exe",[],globalThis.__SLIM_QODER__.windowsClipboardOptions(A))},copySync(A){TT("clip.exe",[],globalThis.__SLIM_QODER__.windowsClipboardOptions(A))},'
+);
+
+// Capture the config ID on initial load and on resume, fork or /clear. This
+// covers auxiliary requests that don't inherit an async session context.
+replaceExact(
+  "direct-session-initial",
+  'this._sessionId=A.sessionId,this.resourceService=A.resourceService??new JE',
+  'this._sessionId=A.sessionId,globalThis.__SLIM_QODER__.bindConversation(this._sessionId),this.resourceService=A.resourceService??new JE'
+);
+
+replaceExact(
+  "direct-session-switch",
+  'this._sessionId=A,this.initialized&&Ob()&&this.initializeAgentTeamSession()',
+  'this._sessionId=A,globalThis.__SLIM_QODER__.bindConversation(A),this.initialized&&Ob()&&this.initializeAgentTeamSession()'
+);
+
+// Pin the ID around the custom provider's retry loop. Use the existing
+// AsyncLocalStorage so concurrent calls don't share a mutable request ID.
+replaceExact(
+  "direct-session-scope",
+  'inference(A){let e=wAe(this.modelTransport,this.client,{...A,prompt:_je(A.prompt,this.config.promptCache.get(A.resolution.model.key))},A=>this.classifyError(A),{firstPayloadTimeoutMs:this.config.firstPayloadTimeoutMs}),t=this.withErrorCodes(e);',
+  'inference(A){let id=globalThis.__SLIM_QODER__.directSessionId(A.qoder?.identity?.sessionId,xH()),e=Mh.run(id,()=>wAe(this.modelTransport,this.client,{...A,prompt:_je(A.prompt,this.config.promptCache.get(A.resolution.model.key))},A=>this.classifyError(A),{firstPayloadTimeoutMs:this.config.firstPayloadTimeoutMs})),t=this.withErrorCodes(e);'
+);
+
+// knc is the shared SSE request builder. Keep the upstream legacy header
+// alongside x-session-id and leave non-model HTTP requests untouched.
+replaceExact(
+  "direct-session-header",
+  'let n=xH(),r=t5.builder().post(e.path).headers({"Content-Type":"application/json",Accept:"text/event-stream",...n?{"session-id":n}:{},...e.headers})',
+  'let n=globalThis.__SLIM_QODER__.directSessionId(xH()),r=t5.builder().post(e.path).headers({"Content-Type":"application/json",Accept:"text/event-stream",...e.headers,"session-id":n,"x-session-id":n})'
+);
+
 // 7. Stream deadlines and retry resilience. Keep transport retries disabled for
 // streams: the runner owns replay safety, attempt limits and backoff.
 replaceExact(
@@ -464,7 +520,7 @@ for (const node of ast.body) {
 
 const importCount = ast.body.filter(node => node.type === "ImportDeclaration").length;
 const metaCount = edits.length - importCount;
-if (applied.size !== 52 || importCount !== 1841 || metaCount !== 43) {
+if (applied.size !== 60 || importCount !== 1841 || metaCount !== 43) {
   throw new Error("Unexpected 1.2.2 patch coverage: " + JSON.stringify({ anchors: applied.size, importCount, metaCount }));
 }
 edits.sort((a, b) => a.start - b.start);

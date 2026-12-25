@@ -12,7 +12,7 @@
   const https = require("node:https");
   const childProcess = require("node:child_process");
   const { EventEmitter } = require("node:events");
-  const { createHash } = require("node:crypto");
+  const { createHash, randomUUID } = require("node:crypto");
 
   function withDarwinSbinPath(envObj) {
     const baseEnv = envObj && typeof envObj === "object" ? { ...envObj } : { ...process.env };
@@ -96,8 +96,8 @@
     process.env.COLORTERM ||= "truecolor";
   }
 
-  const VERSION = "1.2.2-slim.2";
-  const DISPLAY_VERSION = "slim-qoder 1.2.2-slim.2";
+  const VERSION = "1.2.2-slim.5";
+  const DISPLAY_VERSION = "slim-qoder 1.2.2-slim.5";
   const DEFAULT_CONTEXT_WINDOW = 500000;
   const DEFAULT_MAX_TOKENS = 131072;
 
@@ -475,6 +475,84 @@
     return error.operation === "inference.custom.stream" &&
       (error.statusCode === undefined || error.statusCode === 200) &&
       /: (first payload timeout|stream idle timeout|missing response body)$/.test(error.message);
+  }
+
+  // The async request identity takes precedence over the current UI session.
+  // An already running request may finish (or retry) after /clear.
+  function printableSessionId(value) {
+    if (typeof value !== "string") return "";
+    const id = value.replace(/[^\x20-\x7e]/g, "").trim().slice(0, 256).trimEnd();
+    return /^(null|undefined)$/i.test(id) ? "" : id;
+  }
+
+  let activeSessionId;
+  function bindConversation(id) {
+    activeSessionId = printableSessionId(id) || randomUUID();
+  }
+
+  function directSessionId(requestId, asyncId) {
+    return printableSessionId(requestId) || printableSessionId(asyncId) || (activeSessionId ??= randomUUID());
+  }
+
+  // Only the alternate-screen provider calls this. Native scrollback never
+  // subscribes to mouse input. Sum notches per viewport before React renders.
+  function createWheelQueue(registry, hitTest, notify) {
+    const pending = new Map();
+    let timer, hits;
+    function flush() {
+      timer = hits = undefined;
+      for (const [id, delta] of pending) {
+        const view = registry.current.get(id);
+        if (!view || !delta) continue;
+        const { scrollTop, scrollHeight, innerHeight } = view.getScrollState();
+        const end = Math.max(0, scrollHeight - innerHeight);
+        const top = Math.min(end, scrollTop);
+        const target = Math.max(0, Math.min(end, top + delta));
+        if (target !== top) {
+          view.scrollBy(target - top);
+          notify(target, scrollHeight, innerHeight);
+        }
+      }
+      pending.clear();
+    }
+    function enqueue(direction, event) {
+      const { col, row } = event;
+      const views = registry.current;
+      if (!hits || hits.col !== col || hits.row !== row || hits.views !== views) {
+        hits = { col, row, views, candidates: hitTest(event, views) };
+      }
+      for (const view of hits.candidates) {
+        const { scrollTop, scrollHeight, innerHeight } = view.getScrollState();
+        const end = Math.max(0, scrollHeight - innerHeight);
+        const top = Math.min(end, scrollTop);
+        const from = top + (pending.get(view.id) || 0);
+        const to = Math.max(0, Math.min(end, from + (direction === "up" ? -3 : 3)));
+        if (to === from) continue; // allow an outer viewport to scroll
+        pending.set(view.id, to - top);
+        timer ??= setTimeout(flush, 16);
+        return true;
+      }
+      if (!timer) hits = undefined;
+      return false;
+    }
+    function cancel() {
+      clearTimeout(timer);
+      timer = hits = undefined;
+      pending.clear();
+    }
+    return { enqueue, cancel };
+  }
+
+  function windowsClipboardOptions(options) {
+    let text = options.input;
+    if (Buffer.isBuffer(text)) {
+      if (text[0] === 0xff && text[1] === 0xfe) return options;
+      text = text.toString("utf8");
+    }
+    if (typeof text !== "string") return options;
+    // Without a BOM clip.exe may interpret UTF-8 bytes using the local code page.
+    const input = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]);
+    return { ...options, input };
   }
 
   function buildDirectProviderEntry(dp) {
@@ -1061,6 +1139,10 @@
     getEffectiveMaxTokens,
     isCustomStreamFailure,
     getDirectProviderConfig,
+    bindConversation,
+    directSessionId,
+    createWheelQueue,
+    windowsClipboardOptions,
     injectDirectProvider,
     getDirectProvidersJson,
     isBlockedNonLlmUrl,

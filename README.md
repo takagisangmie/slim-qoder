@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [Apache-2.0](LICENSE) · [Notice](NOTICE) · [Patch Manifest](PATCHES.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-**`slim-qoder 1.2.2-slim.2`** is a trimmed, standalone Node 24 Single Executable Application (SEA) CLI built directly from the upstream `@qoder-ai/qodercli` (`1.2.2`) npm bundle (`qodercli.js`), preserving upstream Apache-2.0 notices and mechanical workspace safety while removing all telemetry, update checks, and Qoder Cloud / OAuth lock-in walls.
+**`slim-qoder 1.2.2-slim.5`** is a trimmed, standalone Node 24 Single Executable Application (SEA) CLI built directly from the upstream `@qoder-ai/qodercli` (`1.2.2`) npm bundle (`qodercli.js`), preserving upstream Apache-2.0 notices and mechanical workspace safety while removing all telemetry, update checks, and Qoder Cloud / OAuth lock-in walls.
 
 ## Upstream changes through 1.2.2
 
@@ -10,7 +10,17 @@ Compared with 1.2.0, the 1.2.1–1.2.2 update adds session commands for adding a
 
 The streaming transport now has a separate response header timeout. This build gives headers, the first payload and idle streams a 600000 ms default. Set `QODER_FIRST_PAYLOAD_TIMEOUT_MS` and `QODER_STREAM_IDLE_TIMEOUT_MS` to override the provider timers in milliseconds. A stalled stream before output can retry, including when only SSE comments arrived. A rejected HTTP 400 request fails immediately.
 
+## Direct provider session IDs
+
+Anthropic Messages, OpenAI Chat Completions and OpenAI Responses requests include `x-session-id`. The header carries the same conversation ID for interactive and `-p` turns, tool calls, retries and `/compact`. Use `--resume <id>` to continue that conversation. A new conversation or `/clear` gets a new ID. This works with providers that require a session header, including Command Code.
+
+The client removes non-printable and non-ASCII characters, trims whitespace and limits the ID to 256 characters. If no usable ID is available, it creates a UUID for that conversation. The header goes through the model request builder only.
+
 ## Interactive use on Windows
+
+When copying through `clip.exe` (including from WSL), the CLI sends UTF-16LE with a byte order mark so Chinese text survives on CP936 systems. No code page change is needed.
+
+The default chat uses the terminal's own scrollback. Leave `ui.useAlternateBuffer` off to use the Windows Terminal scrollbar and history. With `--alternate-buffer`, the CLI enters the alternate screen before clearing it, requests button and drag events without tracking pointer hover, and groups wheel events in 16 ms batches. Each delivered notch moves three lines, subject to the viewport boundaries.
 
 In cmd.exe or PowerShell, set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` and launch `slim-qoder` without `-p`. Optional `*_BASE_URL` and `*_MODEL` select the endpoint and model. The home card shows `Direct` with the active provider and model. Confirm workspace trust only for a folder you trust. With no provider configured, startup prints local setup instructions.
 

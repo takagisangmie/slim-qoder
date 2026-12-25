@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
@@ -128,6 +129,18 @@ async function withMockServer(handler) {
   };
 }
 
+function checkSession(requests, expected) {
+  assert.ok(requests.length > 0);
+  const ids = requests.map(r => r.headers["x-session-id"]);
+  for (const id of ids) {
+    assert.equal(typeof id, "string", "Missing x-session-id");
+    assert.match(id, /^[\x20-\x7e]{1,256}$/);
+    assert.ok(id.trim() && !/^(null|undefined)$/i.test(id));
+  }
+  assert.deepEqual([...new Set(ids)], [expected ?? ids[0]], "Every request must use the conversation ID");
+  return ids[0];
+}
+
 function writeAnthropicSseOk(res, text, inputTokens = 100) {
   res.writeHead(200, {
     "content-type": "text/event-stream",
@@ -180,11 +193,11 @@ function writeResponsesSseOk(res, text) {
 test("CJS bundle --version and --help", async () => {
   const v1 = await runCli(["--version"]);
   assert.equal(v1.code, 0, v1.stderr);
-  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.2-slim.2");
+  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.2-slim.5");
 
   const v2 = await runCli(["-version"]);
   assert.equal(v2.code, 0, v2.stderr);
-  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.2-slim.2");
+  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.2-slim.5");
 
   const h = await runCli(["--help"]);
   assert.equal(h.code, 0, h.stderr);
@@ -194,6 +207,101 @@ test("CJS bundle --version and --help", async () => {
   assert.match(h.stdout, /--max-tokens/);
   assert.match(h.stdout, /--context-window/);
   assert.match(h.stdout, /--dangerously-skip-permissions/);
+});
+
+test("Windows clip.exe sync and async copies send BOM-prefixed UTF-16LE without touching the clipboard", async () => {
+  // Run the generated adapter with both process launchers replaced by spies.
+  const adapter = fs.readFileSync(bundlePath, "utf8").match(/FKl=(\{async copy\(A\).*?\}),QOo=FKl/);
+  assert.ok(adapter, "missing bundled clip.exe adapter");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-clipboard-"));
+  try {
+    const shim = path.join(repoRoot, "src", "runtime-shim.cjs");
+    const result = await runCli(["-e", `
+      const assert = require("node:assert/strict");
+      require(${JSON.stringify(shim)});
+      const calls = [];
+      function capture(file, args, options) {
+        assert.equal(file, "clip.exe");
+        assert.deepEqual(args, []);
+        assert.equal(options.windowsHide, true);
+        calls.push(options.input);
+      }
+      const MT = capture, TT = capture;
+      const clipboard = ${adapter[1]};
+      (async () => {
+        for (const text of ["我查看了 runs/ 下的 207 份 report.json → 1,792 去重", "A\\r\\n中文 🚀", ""]) {
+          const expected = Buffer.from("\\ufeff" + text, "utf16le");
+          for (const input of [text, Buffer.from(text, "utf8"), expected]) {
+            const options = Object.freeze({ input, windowsHide: true });
+            await clipboard.copy(options);
+            clipboard.copySync(options);
+            assert.equal(calls.length, 2);
+            for (const bytes of calls.splice(0)) {
+              assert.deepEqual(bytes, expected);
+              assert.equal(bytes.subarray(2).toString("utf16le"), text);
+              if (input === expected) assert.equal(bytes, input);
+            }
+          }
+        }
+      })().catch(err => { console.error(err); process.exitCode = 1; });
+    `], { prefixArgs: [], cwd: tmp, env: makeIsolatedEnv(tmp) });
+    assert.equal(result.code, 0, result.stderr);
+  } finally {
+    cleanRmSync(tmp);
+  }
+});
+
+test("Alternate-screen wheel batches retain notches, respect edges and cancel on unmount", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-wheel-"));
+  try {
+    const shim = path.join(repoRoot, "src", "runtime-shim.cjs");
+    const result = await runCli(["-e", `
+      const assert = require("node:assert/strict");
+      require(${JSON.stringify(shim)});
+      const calls = [], events = [], timers = new Map();
+      global.setTimeout = (fn, ms) => { assert.equal(ms, 16); timers.set(fn, ms); return fn; };
+      global.clearTimeout = fn => timers.delete(fn);
+      function flush() {
+        assert.equal(timers.size, 1);
+        const [fn] = timers.keys();
+        timers.delete(fn);
+        fn();
+      }
+      function viewport(id, top) {
+        return {
+          id,
+          getScrollState: () => ({scrollTop: top, scrollHeight: 2000, innerHeight: 40}),
+          scrollBy(delta) { calls.push([id, delta]); top += delta; }
+        };
+      }
+      const registry = {current: new Map([["inner", viewport("inner", 181)], ["outer", viewport("outer", 10)]])};
+      let layouts = 0;
+      const queue = globalThis.__SLIM_QODER__.createWheelQueue(registry,
+        (_, views) => { layouts++; return [...views.values()]; },
+        top => events.push(top));
+      const wheel = direction => queue.enqueue(direction, {col: 20, row: 15});
+      for (let i = 0; i < 60; i++) assert.ok(wheel("up"));
+      assert.equal(layouts, 1);
+      assert.equal(calls.length, 0);
+      flush();
+      assert.deepEqual(calls, [["inner", -180]]);
+      assert.deepEqual(events, [1]);
+      wheel("up"); wheel("up");
+      flush();
+      assert.deepEqual(calls.slice(1), [["inner", -1], ["outer", -3]]);
+      wheel("down"); wheel("up");
+      flush();
+      assert.equal(calls.length, 3);
+      wheel("down"); registry.current.delete("inner");
+      flush();
+      assert.equal(calls.length, 3);
+      wheel("down"); queue.cancel();
+      assert.equal(timers.size, 0);
+    `], { prefixArgs: [], cwd: tmp, env: makeIsolatedEnv(tmp) });
+    assert.equal(result.code, 0, result.stderr);
+  } finally {
+    cleanRmSync(tmp);
+  }
 });
 
 test("Runtime shim telemetry blocker, argv normalization, and JS ripgrep fallback", async () => {
@@ -210,6 +318,20 @@ test("Runtime shim telemetry blocker, argv normalization, and JS ripgrep fallbac
         process.argv = ["node", "cli", "-provider", "openai", "-base-url", "http://127.0.0.1:9999/v1", "-api-key", "sk-cli-test", "-max-tokens", "32768", "-context-window", "500000", "-dangerously-skip-permissions"];
         require(${JSON.stringify(shimPath)});
         const s = globalThis.__SLIM_QODER__;
+        s.bindConversation(undefined);
+        const fallback = s.directSessionId();
+        assert.match(fallback, /^[a-f0-9-]{36}$/);
+        for (const bad of [null, undefined, "", "   ", "null", " UNDEFINED ", "你好", "\\r\\n"]) {
+          assert.equal(s.directSessionId(bad), fallback);
+        }
+        assert.equal(s.directSessionId(null, "async-id"), "async-id");
+        assert.equal(s.directSessionId("request-id", "async-id"), "request-id");
+        assert.equal(s.directSessionId(" a\\r\\n中b\\t "), "ab");
+        assert.equal(s.directSessionId("x".repeat(300)), "x".repeat(256));
+        s.bindConversation(null);
+        assert.notEqual(s.directSessionId(), fallback);
+        s.bindConversation("resume-id");
+        assert.equal(s.directSessionId(), "resume-id");
         assert.ok(process.argv.includes("--provider"));
         assert.ok(process.argv.includes("--base-url"));
         assert.ok(process.argv.includes("--api-key"));
@@ -360,6 +482,52 @@ test("CLI --max-tokens / -max-tokens and QODER_MAX_TOKENS overrides", async () =
   }
 });
 
+for (const [provider, route, reply] of [
+  ["anthropic", "/v1/messages", writeAnthropicSseOk],
+  ["openai", "/v1/chat/completions", writeOpenAiChatSseOk],
+  ["responses", "/v1/responses", writeResponsesSseOk]
+]) {
+  test("SEA x-session-id survives resume and rotates on new chat via " + provider, { skip: !targetExe }, async () => {
+    const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "slim-session-")));
+    const cwd = path.join(tmp, "work");
+    fs.mkdirSync(cwd);
+    const mock = await withMockServer((req, res) => {
+      if (!req.headers["x-session-id"]) {
+        res.writeHead(400, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ error: { message: "session_id_required" } }));
+      }
+      reply(res, "SESSION_OK");
+    });
+    try {
+      const env = makeIsolatedEnv(tmp, {
+        QODER_PROVIDER: provider,
+        QODER_BASE_URL: mock.baseUrl,
+        QODER_API_KEY: "sk-session-mock"
+      });
+      const turn = async (flags, prompt) => {
+        const start = mock.requests.length;
+        const result = await runCli(["-p", ...flags, prompt], { exe: targetExe, prefixArgs: [], cwd, env });
+        assert.equal(result.code, 0, result.stderr + result.stdout);
+        assert.match(result.stdout, /SESSION_OK/);
+        const batch = mock.requests.slice(start);
+        assert.deepEqual([...new Set(batch.map(r => r.url))], [route]);
+        return batch;
+      };
+      const id = randomUUID();
+      checkSession(await turn(["--session-id", id], "first session probe"), id);
+      const resumed = await turn(["--resume", id], "follow-up probe");
+      checkSession(resumed, id);
+      assert.match(JSON.stringify(resumed[0].body), /first session probe/);
+      const fresh = await turn([], "start again");
+      assert.notEqual(checkSession(fresh), id);
+      assert.doesNotMatch(JSON.stringify(fresh[0].body), /first session probe/);
+    } finally {
+      await mock.close();
+      cleanRmSync(tmp);
+    }
+  });
+}
+
 test("OpenAI Chat Completions and Responses protocols via -provider and OPENAI_API_KEY / QODER_API_KEY", async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-qoder-oai-"));
   const workDir = path.join(tmp, "work");
@@ -450,6 +618,7 @@ test("SSE unexpected EOF and HTTP 502 retry cleanly without corrupting history",
     assert.equal(res.code, 0, `STDERR:\n${res.stderr}\nSTDOUT:\n${res.stdout}`);
     assert.match(res.stdout, /RETRY_RECOVERED_OK/);
     assert.equal(mock.requests.length, 3);
+    checkSession(mock.requests);
     assert.equal(mock.requests[2].body.messages.length, mock.requests[0].body.messages.length);
   } finally {
     await mock.close();
@@ -500,6 +669,7 @@ async function checkAnthropicTimeout({ idle = false, heartbeat = false, exe } = 
     assert.ok(stalled?.destroyed, "first connection should have been cancelled");
     assert.match(result.stdout, /TIMEOUT_RECOVERED_OK/);
     assert.deepEqual(mock.requests.map(r => r.url), ["/v1/messages", "/v1/messages"]);
+    checkSession(mock.requests);
     assert.deepEqual(mock.requests[1].body.messages, mock.requests[0].body.messages);
   } finally {
     clearTimeout(watchdog);
@@ -561,6 +731,9 @@ if (process.platform === "win32" && targetExe) {
       let chats = 0;
       const mock = await withMockServer((_req, res, body) => {
         if (!body.tools?.length) return reply(res, "Mock title");
+        if (provider === "anthropic" && JSON.stringify(body.messages).includes("after-clear-probe")) {
+          return reply(res, "NEW_CONVERSATION_OK");
+        }
         chats++;
         if (provider === "anthropic" && chats === 2) return writeReadTool(res, body, file);
         reply(res, chats === 1 ? "TUI_REPLY_OK" : "你好世界 TUI_CHINESE_OK", chats > 2 ? 16200 : 5000);
@@ -617,6 +790,13 @@ if (process.platform === "win32" && targetExe) {
           assert.match(screen, /Keyboard Shortcuts/);
           assert.match(screen, /Select Model/);
           assert.match(screen, /Conversation compacted/);
+          assert.match(screen, /NEW_CONVERSATION_OK/);
+          const split = mock.requests.findIndex(r => r.rawBody.includes("after-clear-probe"));
+          assert.ok(split > 0);
+          const original = checkSession(mock.requests.slice(0, split));
+          assert.notEqual(checkSession(mock.requests.slice(split)), original, "/clear must rotate the session header");
+        } else {
+          checkSession(mock.requests);
         }
         assert.doesNotMatch(screen, /�|256-color support not detected|TERM=dumb/);
         assert.ok(JSON.stringify(messages[1].body).includes("你好世界"));
@@ -661,6 +841,7 @@ test("SEA Anthropic Read roundtrip and non-retryable HTTP 400", { skip: !targetE
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stdout, /TOOL_ROUNDTRIP_OK/);
     assert.equal(mock.requests.length, 2);
+    checkSession(mock.requests);
     const reply = mock.requests[1].body.messages.at(-1).content.find(c => c.type === "tool_result");
     assert.equal(reply.tool_use_id, "read_probe");
     assert.notEqual(reply.is_error, true);
@@ -670,6 +851,7 @@ test("SEA Anthropic Read roundtrip and non-retryable HTTP 400", { skip: !targetE
     assert.notEqual(failed.code, 0);
     assert.match(failed.stderr + failed.stdout, /400|invalid field/);
     assert.deepEqual(mock.requests.map(r => r.url), Array(3).fill("/v1/messages"));
+    assert.notEqual(checkSession(mock.requests.slice(2)), checkSession(mock.requests.slice(0, 2)));
     assert.deepEqual(fs.readdirSync(cwd), ["probe.txt"]);
   } finally {
     await mock.close();
@@ -708,7 +890,7 @@ test("Standalone SEA binary in clean temp dir under restricted PATH", { skip: !t
 
     const v = await runCli(["--version"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
     assert.equal(v.code, 0, v.stderr);
-    assert.equal(v.stdout.trim(), "slim-qoder 1.2.2-slim.2");
+    assert.equal(v.stdout.trim(), "slim-qoder 1.2.2-slim.5");
 
     const h = await runCli(["--help"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
     assert.equal(h.code, 0, h.stderr);

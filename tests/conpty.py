@@ -170,6 +170,13 @@ def main():
             enter("/compact")
             wait_for("Conversation compacted")
             time.sleep(0.6)
+            start = len(transcript)
+            enter("/clear")
+            wait_for(ready, start=start)
+            time.sleep(0.5)
+            enter("after-clear-probe")
+            wait_for("NEW_CONVERSATION_OK")
+            time.sleep(0.6)
         if os.getenv("PROBE_FLOW") == "openai":
             win.WriteFile(stdin, b"\x03")
             time.sleep(0.45)

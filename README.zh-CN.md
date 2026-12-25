@@ -2,7 +2,7 @@
 
 [English](README.md) · [Apache-2.0](LICENSE) · [Notice](NOTICE) · [补丁清单](PATCHES.md) · [第三方声明](THIRD-PARTY-NOTICES.md)
 
-**`slim-qoder 1.2.2-slim.2`** 是直接基于上游 `@qoder-ai/qodercli` (`1.2.2`) npm 发布包（`qodercli.js`）裁剪并构建的独立 Node 24 Single Executable Application (SEA) CLI，保留上游 Apache-2.0 版权与机械工作区安全边界，彻底移除遥测、远程配置、自动更新和 Qoder Cloud / OAuth 登录门控。
+**`slim-qoder 1.2.2-slim.5`** 是直接基于上游 `@qoder-ai/qodercli` (`1.2.2`) npm 发布包（`qodercli.js`）裁剪并构建的独立 Node 24 Single Executable Application (SEA) CLI，保留上游 Apache-2.0 版权与机械工作区安全边界，彻底移除遥测、远程配置、自动更新和 Qoder Cloud / OAuth 登录门控。
 
 ## 上游 1.2.1 至 1.2.2 的累计变化
 
@@ -10,7 +10,17 @@
 
 新版流式传输单独设置响应头超时。本构建将响应头、首包和流空闲超时默认值统一为 600000 毫秒。可通过 `QODER_FIRST_PAYLOAD_TIMEOUT_MS` 和 `QODER_STREAM_IDLE_TIMEOUT_MS` 覆盖直连模型的首包和空闲计时器。输出前停流可重试，包括只收到 SSE 注释心跳的情况。HTTP 400 请求被拒绝时立即返回错误。
 
+## 直连模型的会话标识
+
+Anthropic Messages、OpenAI Chat Completions 和 OpenAI Responses 请求都会发送 `x-session-id`，可用于 Command Code 等要求会话标识的服务。交互模式和 `-p` 模式下，同一会话的多轮请求、工具调用、重试和 `/compact` 共用一个 ID。使用 `--resume <id>` 可沿用原 ID，新建会话或执行 `/clear` 会更换 ID。
+
+客户端只保留可打印的 ASCII 字符，去掉首尾空白，并将 ID 限制在 256 个字符以内。没有可用 ID 时，客户端会为当前会话生成 UUID。此请求头仅在模型请求构建阶段加入。
+
 ## Windows 交互模式
+
+通过 `clip.exe` 复制时（包括从 WSL 调用），CLI 会发送带字节顺序标记（BOM）的 UTF-16LE 文本。在 CP936 系统上复制中文无需切换代码页。
+
+默认使用终端自身的滚动历史。要用 Windows Terminal 的滚动条查看先前的对话，请保持 `ui.useAlternateBuffer` 关闭。使用 `--alternate-buffer` 时，CLI 会先进入备用屏幕再清屏，保留点击和拖动事件，关闭无按键悬停跟踪。滚轮事件以 16 毫秒为一批合并处理，每格滚动三行，到达边界时停止。
 
 在 cmd.exe 或 PowerShell 中设置 `ANTHROPIC_API_KEY` 或 `OPENAI_API_KEY`，直接运行 `slim-qoder` 即可进入交互模式。可选的 `*_BASE_URL` 和 `*_MODEL` 用于指定服务地址和模型。主页显示 `Direct`、提供商及模型。首次打开工作区时，请只对可信目录确认授权。未配置提供商时，程序会显示本地配置说明。
 
