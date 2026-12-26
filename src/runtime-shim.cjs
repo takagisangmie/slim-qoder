@@ -867,6 +867,7 @@
     if (runningInSea) return null;
     const candidates = [
       process.env.SLIM_QODER_UPSTREAM_DIR,
+      path.resolve(__dirname, "..", ".build", "upstream", "1.2.6", "package", "bundle"),
       path.resolve(__dirname, "..", ".build", "upstream", "package", "bundle")
     ].filter(Boolean);
     for (const c of candidates) {
