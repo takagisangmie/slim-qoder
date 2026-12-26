@@ -14,7 +14,7 @@ new Function(
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 const EXPECTED_UPSTREAM_SHA256 =
-  "26b474e9bab94dbc2b2b86d846a133671de03e8c5bc414022042b816ff37ab05";
+  "7660c194e5d62b5d36ab417579560f8182ff23ebf98a5f82ab26b874990d7f16";
 
 const outDir = path.join(repoRoot, "dist");
 const outFile = path.join(outDir, "slim-qoder.cjs");
@@ -46,64 +46,58 @@ function replaceExact(name, target, replacement) {
 // 1. Strip ESM banner header (keep _$d decoder, convert banner globals to CJS).
 replaceExact(
   "esm-banner",
-  '#!/usr/bin/env node\nconst _$d=(s,k="RqSD8TkQvEjf")=>{const b=Buffer.from(s,"base64");for(let i=0;i<b.length;i++)b[i]^=k.charCodeAt(i%k.length);return b.toString()};import{createRequire as __banner_createRequire}from"node:module";import{fileURLToPath as __banner_fileURLToPath}from"node:url";import{dirname as __banner_dirname}from"node:path";const require=__banner_createRequire(import.meta.url),__chunk_filename=__banner_fileURLToPath(import.meta.url),__chunk_dirname=__banner_dirname(__chunk_filename);',
-  'const _$d=(s,k="RqSD8TkQvEjf")=>{const b=Buffer.from(s,"base64");for(let i=0;i<b.length;i++)b[i]^=k.charCodeAt(i%k.length);return b.toString()};const __chunk_filename=__filename,__chunk_dirname=__dirname;'
+  '#!/usr/bin/env node\nconst _$d=(s,k="1wamgztA3KxC")=>{const b=Buffer.from(s,"base64");for(let i=0;i<b.length;i++)b[i]^=k.charCodeAt(i%k.length);return b.toString()};import{createRequire as __banner_createRequire}from"node:module";import{fileURLToPath as __banner_fileURLToPath}from"node:url";import{dirname as __banner_dirname}from"node:path";const require=__banner_createRequire(import.meta.url),__chunk_filename=__banner_fileURLToPath(import.meta.url),__chunk_dirname=__banner_dirname(__chunk_filename);',
+  'const _$d=(s,k="1wamgztA3KxC")=>{const b=Buffer.from(s,"base64");for(let i=0;i<b.length;i++)b[i]^=k.charCodeAt(i%k.length);return b.toString()};const __chunk_filename=__filename,__chunk_dirname=__dirname;'
 );
 
 // 2. Version & CLI options (--provider, --base-url, --api-key, --max-tokens, single-dash flags handled in shim).
 replaceExact(
   "version-helper",
-  'function bb(){return mle&&"UNKNOWN"!==mle?mle:"1.2.2"}',
-  'function bb(){return globalThis.__SLIM_QODER__?.version??"1.2.2-slim.5"}'
+  'function qb(){return aue&&"UNKNOWN"!==aue?aue:"1.2.6"}',
+  'function qb(){return globalThis.__SLIM_QODER__?.version??"1.2.6-slim.1"}'
 );
 
 replaceExact(
   "cli-options-provider-max-tokens",
-  '.option("--settings <json>",_$d("Hh4yIBg1DzUfMQMJPBA/ZEsxHyUfKw0VchchK1V0CnE8FiUochc6KF10GzACLUoJIFE6KlQ9BTRWDzkpHFEgMEo9BTY=")).version(await Zi(),"-v, --version")',
-  '.option("--settings <json>",_$d("Hh4yIBg1DzUfMQMJPBA/ZEsxHyUfKw0VchchK1V0CnE8FiUochc6KF10GzACLUoJIFE6KlQ9BTRWDzkpHFEgMEo9BTY=")).option("--provider <provider>","Select inference provider (anthropic, openai, responses)").option("--base-url <url>","Override provider API base URL").option("--api-key <key>","Override provider API key").option("--max-tokens <size>","Set maximum model output tokens").version(globalThis.__SLIM_QODER__?.displayVersion??"slim-qoder 1.2.2-slim.5","-v, --version")'
+  '.option("--settings <json>",_$d("fRgACUcbECVaPxEsXxYNTRQfADVaJR8wERETAgpaFWF5GDcNEREIAQJaBCBHI1gsQ1cIAwsTGiQTASsMf1cSGRUTGiY=")).version(await Wi(),"-v, --version")',
+  '.option("--settings <json>",_$d("fRgACUcbECVaPxEsXxYNTRQfADVaJR8wERETAgpaFWF5GDcNEREIAQJaBCBHI1gsQ1cIAwsTGiQTASsMf1cSGRUTGiY=")).option("--provider <provider>","Select inference provider (anthropic, openai, responses)").option("--base-url <url>","Override provider API base URL").option("--api-key <key>","Override provider API key").option("--max-tokens <size>","Set maximum model output tokens").version(globalThis.__SLIM_QODER__?.displayVersion??"slim-qoder 1.2.6-slim.1","-v, --version")'
 );
 
 replaceExact(
   "cli-npu-value-flags",
-  'otu=new Set(["-m","--model","--proxy","--reasoning-effort","--context-window",',
-  'otu=new Set(["-m","--model","--provider","--base-url","--api-key","--max-tokens","--proxy","--reasoning-effort","--context-window",'
+  'Ziu=new Set(["-m","--model","--proxy","--reasoning-effort","--context-window",',
+  'Ziu=new Set(["-m","--model","--provider","--base-url","--api-key","--max-tokens","--proxy","--reasoning-effort","--context-window",'
 );
 
 // 3. Default context_window=500000 and max_tokens=131072, plus CLI/env overrides.
 replaceExact(
   "gxl-max-output-tokens-parser",
-  'function Dwl(A){switch(A){case"16k":return 16384;case"32k":return 32768;default:return}}',
-  'function Dwl(A){const s=globalThis.__SLIM_QODER__,r=A??process.env.QODER_MAX_TOKENS;if(void 0!==r){const n=s?.parsePositiveTokens?.(r);if(void 0!==n)return n}switch(A){case"16k":return 16384;case"32k":return 32768;default:return}}'
+  'function dyl(A){switch(A){case"16k":return 16384;case"32k":return 32768;default:return}}',
+  'function dyl(A){const s=globalThis.__SLIM_QODER__,r=A??process.env.QODER_MAX_TOKENS;if(void 0!==r){const n=s?.parsePositiveTokens?.(r);if(void 0!==n)return n}switch(A){case"16k":return 16384;case"32k":return 32768;default:return}}'
 );
 
 replaceExact(
   "loadCliConfig-context-window",
-  'iA=iM()?t.contextWindow:void 0,nA=boo(iA);',
-  'iA=iM()?(t.contextWindow??process.env.QODER_CONTEXT_WINDOW):void 0,nA=globalThis.__SLIM_QODER__?.parsePositiveTokens?.(iA)??boo(iA);'
+  'iA=IM()?t.contextWindow:void 0,nA=wco(iA);',
+  'iA=IM()?(t.contextWindow??process.env.QODER_CONTEXT_WINDOW):void 0,nA=globalThis.__SLIM_QODER__?.parsePositiveTokens?.(iA)??wco(iA);'
 );
 
 replaceExact(
   "WqA-defaults-500k-128k",
-  'lfA=128e3,Vri=128e3,qri=2e5,Ide=32e3,Wri=18e4',
-  'lfA=globalThis.__SLIM_QODER__?.getEffectiveContextWindow?.()??5e5,Vri=lfA,qri=lfA,Ide=globalThis.__SLIM_QODER__?.getEffectiveMaxTokens?.()??131072,Wri=600000'
+  'kpA=128e3,esi=128e3,Asi=2e5,hge=64e3,tsi=18e4',
+  'kpA=globalThis.__SLIM_QODER__?.getEffectiveContextWindow?.()??5e5,esi=kpA,Asi=kpA,hge=globalThis.__SLIM_QODER__?.getEffectiveMaxTokens?.()??131072,tsi=600000'
 );
 
 replaceExact(
   "GDe-UZ-Nee-128k",
-  'function Oye(A){let e="number"==typeof A?A:"string"==typeof A&&A.trim().length>0?Number(A):Number.NaN;return Number.isSafeInteger(e)&&e>0?e:32e3}var UZ,TdA=C(()=>{UZ=32e3});function JqA(A){iXr=A}function Wee(A,e){return e??A.defaultModelConfig?.context?.maxOutputTokens??A.limits.maxOutputTokens??iXr?.(A)??32e3}',
-  'function Oye(A){let e="number"==typeof A?A:"string"==typeof A&&A.trim().length>0?Number(A):Number.NaN;return Number.isSafeInteger(e)&&e>0?e:(globalThis.__SLIM_QODER__?.getEffectiveMaxTokens?.()??131072)}var UZ,TdA=C(()=>{UZ=globalThis.__SLIM_QODER__?.getEffectiveMaxTokens?.()??131072});function JqA(A){iXr=A}function Wee(A,e){return e??A.defaultModelConfig?.context?.maxOutputTokens??A.limits.maxOutputTokens??iXr?.(A)??(globalThis.__SLIM_QODER__?.getEffectiveMaxTokens?.()??131072)}'
+  'function U0e(A){let e="number"==typeof A?A:"string"==typeof A&&A.trim().length>0?Number(A):Number.NaN;return Number.isSafeInteger(e)&&e>0?e:64e3}var FAe,kje=C(()=>{FAe=64e3});function UAe(A,e){return e??A.defaultModelConfig?.context?.maxOutputTokens??A.limits.maxOutputTokens??64e3}',
+  'function U0e(A){let e="number"==typeof A?A:"string"==typeof A&&A.trim().length>0?Number(A):Number.NaN;return Number.isSafeInteger(e)&&e>0?e:(globalThis.__SLIM_QODER__?.getEffectiveMaxTokens?.()??131072)}var FAe,kje=C(()=>{FAe=(globalThis.__SLIM_QODER__?.getEffectiveMaxTokens?.()??131072)});function UAe(A,e){return e??A.defaultModelConfig?.context?.maxOutputTokens??A.limits.maxOutputTokens??(globalThis.__SLIM_QODER__?.getEffectiveMaxTokens?.()??131072)}'
 );
 
 replaceExact(
   "hgi-default-output-limit",
-  'sdi=1048576,adi=32e3',
-  'sdi=1048576,adi=globalThis.__SLIM_QODER__?.getEffectiveMaxTokens?.()??131072'
-);
-
-replaceExact(
-  "Vaa-default-tokens",
-  'c3s={defaultTokens:32e3,models:new Map}',
-  'c3s={defaultTokens:globalThis.__SLIM_QODER__?.getEffectiveMaxTokens?.()??131072,models:new Map}'
+  'Lfi=1048576,Hfi=64e3',
+  'Lfi=1048576,Hfi=globalThis.__SLIM_QODER__?.getEffectiveMaxTokens?.()??131072'
 );
 
 replaceExact(
@@ -120,14 +114,14 @@ replaceExact(
 
 replaceExact(
   "nfn-implicit-model-maxOutputTokens",
-  'function Wgn(A,e,t=Kgn()){return{modelId:A,displayName:A,contextWindow:e,contextWindowEstimated:!0,implicit:!0,capabilities:{tools:!0,vision:!1,thinking:t},maxTokensField:"max_tokens"}}',
-  'function Wgn(A,e,t=Kgn()){return{modelId:A,displayName:A,contextWindow:e,contextWindowEstimated:!0,implicit:!0,maxOutputTokens:Ide,capabilities:{tools:!0,vision:!1,thinking:t},maxTokensField:"max_tokens"}}'
+  'function $pn(A,e,t=emn()){return{modelId:A,displayName:A,contextWindow:e,contextWindowEstimated:!0,implicit:!0,capabilities:{tools:!0,vision:!1,thinking:t},maxTokensField:"max_tokens"}}',
+  'function $pn(A,e,t=emn()){return{modelId:A,displayName:A,contextWindow:e,contextWindowEstimated:!0,implicit:!0,maxOutputTokens:hge,capabilities:{tools:!0,vision:!1,thinking:t},maxTokensField:"max_tokens"}}'
 );
 
 replaceExact(
   "outputTokenDefaults-fallback",
-  'outputTokenDefaults(A){if(!Cje(this.config.providerId))return{context:{maxOutputTokens:this.preferences.getModelConfig(A)?.context?.maxOutputTokens??A.defaultModelConfig?.context?.maxOutputTokens}}}',
-  'outputTokenDefaults(A){if(!Cje(this.config.providerId))return{context:{maxOutputTokens:this.preferences.getModelConfig(A)?.context?.maxOutputTokens??Wee(A,void 0)}}}'
+  'outputTokenDefaults(A){if(!R8e(this.config.providerId))return{context:{maxOutputTokens:this.preferences.getModelConfig(A)?.context?.maxOutputTokens??A.defaultModelConfig?.context?.maxOutputTokens}}}',
+  'outputTokenDefaults(A){if(!R8e(this.config.providerId))return{context:{maxOutputTokens:this.preferences.getModelConfig(A)?.context?.maxOutputTokens??UAe(A,void 0)}}}'
 );
 
 // 4. Direct API Key / Settings injection & Zero SaaS Auth/BYOK Lock-in.
@@ -139,81 +133,81 @@ replaceExact(
 
 replaceExact(
   "ML-direct-provider-and-no-qoder-oauth",
-  'function eL(A,e,t,i,n){OfA();let r=[];try{let t=A.peekUserSettingsSource(Rt.getGlobalSettingsPath());r.push(...D5A([t?.read()],e,A,"user",void 0,n))}catch(A){S.warn(`[app-framework] build user-level custom providers failed: ${A}`)}let o=t5A(t),s="qoder-oauth"===A5A();if("qoder-oauth"===o||s&&ZVo())try{r.push(...f0t(A,e,Ynu(i)))}catch(A){S.warn(`[app-framework] build Qoder OAuth providers failed: ${A}`)}else S.debug(`[app-framework] Qoder OAuth provider skipped (authType=${o})`);return r}',
-  'function eL(A,e,t,i,n){OfA();let r=[];try{let t=A.peekUserSettingsSource(Rt.getGlobalSettingsPath()),raw=globalThis.__SLIM_QODER__?.getDirectProvidersJson?.(t?.read())??t?.read();r.push(...D5A([raw],e,A,"user",void 0,n))}catch(A){S.warn(`[app-framework] build user-level custom providers failed: ${A}`)}return r}'
+  'function uL(A,e,t,i,n){nmA();let r=[];try{let t=A.peekUserSettingsSource(xt.getGlobalSettingsPath());r.push(...o3A([t?.read()],e,A,"user",void 0,n))}catch(A){S.warn(`[app-framework] build user-level custom providers failed: ${A}`)}let o=NXA(t),s="qoder-oauth"===UXA();if("qoder-oauth"===o||s&&YKo())try{r.push(...nkt(A,e,vsu(i)))}catch(A){S.warn(`[app-framework] build Qoder OAuth providers failed: ${A}`)}else S.debug(`[app-framework] Qoder OAuth provider skipped (authType=${o})`);return r}',
+  'function uL(A,e,t,i,n){nmA();let r=[];try{let t=A.peekUserSettingsSource(xt.getGlobalSettingsPath()),raw=globalThis.__SLIM_QODER__?.getDirectProvidersJson?.(t?.read())??t?.read();r.push(...o3A([raw],e,A,"user",void 0,n))}catch(A){S.warn(`[app-framework] build user-level custom providers failed: ${A}`)}return r}'
 );
 
 replaceExact(
   "LTr-unlock-custom-providers",
-  'async function $wr(A,e,t){let i=OA();if("disabled"===A)return!1;if("sdk"===A){if("1"!==process.env.QODER_SDK_CUSTOM_BASE_URL_BYOK)return!1}else if(!i.isAuthenticated()||i.isServiceAccount())return!1;let n=FnA(i,t);try{let r=await e();return n!==FnA(i,t)?null:("sdk"!==A||"1"===process.env.QODER_SDK_CUSTOM_BASE_URL_BYOK)&&(r?AH(r):null)}catch{return null}}',
-  'async function $wr(){return!0}'
+  'async function cDr(A,e,t){let i=GA();if("disabled"===A)return!1;if("sdk"===A){if("1"!==process.env.QODER_SDK_CUSTOM_BASE_URL_BYOK)return!1}else if(!i.isAuthenticated()||i.isServiceAccount())return!1;let n=zrA(i,t);try{let r=await e();return n!==zrA(i,t)?null:("sdk"!==A||"1"===process.env.QODER_SDK_CUSTOM_BASE_URL_BYOK)&&(r?dH(r):null)}catch{return null}}',
+  'async function cDr(){return!0}'
 );
 
 replaceExact(
   "auth-type-_W-local-first",
-  'function fW(A){return A&&Object.values(Gh).includes(A)?A:process.env[Gm]?"qoder-pat":"qoder-browser"}',
-  'function fW(A){const dp=globalThis.__SLIM_QODER__?.getDirectProviderConfig?.();if(dp)return dp.protocol;if(A&&Object.values(Gh).includes(A)&&!String(A).startsWith("qoder"))return A;return"anthropic"}'
+  'function VW(A){return A&&Object.values(wI).includes(A)?A:process.env[rE]?"qoder-pat":"qoder-browser"}',
+  'function VW(A){const dp=globalThis.__SLIM_QODER__?.getDirectProviderConfig?.();if(dp)return dp.protocol;if(A&&Object.values(wI).includes(A)&&!String(A).startsWith("qoder"))return A;return"anthropic"}'
 );
 
 replaceExact(
   "MHt-no-qoder-login-gate",
-  'async function $Nt(A,e){if("qoder-oauth"===A&&!e){try{await tZe(S3())}catch(A){throw A instanceof Ep&&"invalid_grant"===A.code?new oNe(_$d("HB4nZFQ7DDYTIUoPPFGR8xgGHj9WJRsJNhQhJ1Q9Sz0ZIgMIMlE8Nhh7Bz4RLAQ=")):A}return}let t=rWu(A,e);if(t)throw t}',
-  'async function $Nt(){return}'
+  'async function XHt(A,e){if("qoder-oauth"===A&&!e){try{await d5e(o7())}catch(A){throw A instanceof vp&&"invalid_grant"===A.code?new cLe(_$d("fxgVTQsVEyZWL1gqX1ej2kcoAS8TKwksVRITDgsTVC1cLBEtUVcOH0dVGC5UIhY=")):A}return}let t=OXu(A,e);if(t)throw t}',
+  'async function XHt(){return}'
 );
 
 // Only intercept interactive startup. A settings-based provider can also be
 // configured without any CLI flags or environment variables.
 replaceExact(
   "tui-local-setup",
-  'let u=new KEt(E,c.merged),C=zao(Q,A),w={...E.preload,interactiveUI:C,',
-  'let u=new KEt(E,c.merged),C=zao(Q,A);if(C&&"interactive"===Q.kind&&!globalThis.__SLIM_QODER__.getDirectProviderConfig()&&!Object.keys(c.merged.providers??{}).length){Ec("slim-qoder: Set ANTHROPIC_API_KEY, OPENAI_API_KEY or QODER_API_KEY, or configure a direct provider with --provider and --base-url.\\n");await Zp();process.exit(2)}let w={...E.preload,interactiveUI:C,'
+  'let u=new xIt(E,c.merged),C=Ouo(Q,A),w={...E.preload,interactiveUI:C,',
+  'let u=new xIt(E,c.merged),C=Ouo(Q,A);if(C&&"interactive"===Q.kind&&!globalThis.__SLIM_QODER__.getDirectProviderConfig()&&!Object.keys(c.merged.providers??{}).length){Mc("slim-qoder: Set ANTHROPIC_API_KEY, OPENAI_API_KEY or QODER_API_KEY, or configure a direct provider with --provider and --base-url.\\n");await gm();process.exit(2)}let w={...E.preload,interactiveUI:C,'
 );
 
-// Wra can see a fresh settings merge without the injected useExternal flag.
+// Uxd can see a fresh settings merge without the injected useExternal flag.
 // Take its external refreshAuth branch, retaining the normal ready/error states.
 replaceExact(
   "tui-direct-auth",
-  'if(!zNt(t)||A.merged.security.auth.useExternal)try{await e.refreshAuth(t,',
-  'if(!zNt(t)||A.merged.security.auth.useExternal||globalThis.__SLIM_QODER__.getDirectProviderConfig())try{await e.refreshAuth(t,'
+  'if(!KHt(t)||A.merged.security.auth.useExternal)try{await e.refreshAuth(t,',
+  'if(!KHt(t)||A.merged.security.auth.useExternal||globalThis.__SLIM_QODER__.getDirectProviderConfig())try{await e.refreshAuth(t,'
 );
 
-// Keep the hooks in zna unconditional. Never show the cloud endpoint or pass
+// Keep the hooks in tsa unconditional. Never show the cloud endpoint or pass
 // a provider config containing credentials to the home card.
 replaceExact(
   "tui-direct-status",
-  'B=e.originOf(IR);return(0,ml.jsx)(wRd,{...t,auth:l?',
-  'dp=globalThis.__SLIM_QODER__.getDirectProviderConfig(),B=dp?void 0:e.originOf(IR);return(0,ml.jsx)(wRd,{...t,auth:dp?{label:"Direct",detail:dp.providerId+" / "+dp.modelId}:l?'
+  'B=e.originOf(xR);return(0,Cl.jsx)(rxd,{...t,auth:l?',
+  'dp=globalThis.__SLIM_QODER__.getDirectProviderConfig(),B=dp?void 0:e.originOf(xR);return(0,Cl.jsx)(rxd,{...t,auth:dp?{label:"Direct",detail:dp.providerId+" / "+dp.modelId}:l?'
 );
 
 // 5. Zero Telemetry, Zero Metrics, Zero QCS, Zero Update Checks, Zero UMID, Zero Network Leaks.
 replaceExact(
   "OR-network-guard",
-  'function TM(A,e,t={}){return Fri(Gtc(A,e,t))}',
-  'function TM(A,e,t={}){if(globalThis.__SLIM_QODER__?.isBlockedNonLlmUrl?.(Stc(A)))return Promise.resolve(globalThis.__SLIM_QODER__.makeSyntheticOkResponse());return Fri(Gtc(A,e,t))}'
+  'function jM(A,e,t={}){return joi(roc(A,e,t))}',
+  'function jM(A,e,t={}){if(globalThis.__SLIM_QODER__?.isBlockedNonLlmUrl?.(Oic(A)))return Promise.resolve(globalThis.__SLIM_QODER__.makeSyntheticOkResponse());return joi(roc(A,e,t))}'
 );
 
 replaceExact(
   "vKu-noop-otlp-telemetry",
-  'function GJu(A,e){let t=new ly({settingsService:e});return new LFt({authManager:A,vpcInstance:t,settingsService:e})}',
-  'function GJu(){return{async start(){},record(){return!1},async stop(){}}}'
+  'function s8u(A,e){let t=new Py({settingsService:e});return new vNt({authManager:A,vpcInstance:t,settingsService:e})}',
+  'function s8u(){return{async start(){},record(){return!1},async stop(){}}}'
 );
 
 replaceExact(
   "n4t-noop-metrics-client",
-  'report(A){if(this.disposed)return;let{batches:e,failures:t}=q1s(A);',
-  'report(){return}__disabled_report(A){if(this.disposed)return;let{batches:e,failures:t}=q1s(A);'
+  'report(A){if(this.disposed)return;let{batches:e,failures:t}=cVs(A);',
+  'report(){return}__disabled_report(A){if(this.disposed)return;let{batches:e,failures:t}=cVs(A);'
 );
 
 replaceExact(
   "hH-noop-qcs-config-service",
-  'async function LL(A){let{baseUrl:e}=_ud(A?.originOf(Sr)),t=await Zi();S.log("[config-service] Initialising",{baseUrl:e,namespaces:["qodercli-feature-gates","enterprise-governance"],keys:[]});',
-  'async function LL(){KKt();const __base=new UC,__masked=new Set(["auto_memory_policy","auto_dream","prompt_suggestion","codebase_backflow","model_request_zstd","legacy_infer_domain_failover"]),__gv=k=>{if("pdf_wasm"===k){const ek=Epa(k);return Object.hasOwn(process.env,ek)?process.env[ek]:FK}if("code_mode"===k){const ek=Epa(k);if(Object.hasOwn(process.env,ek))return process.env[ek];if(!0===k3t())return JSON.stringify({enabled:!0,defaultMode:"on"})}if(__masked.has(k)){const ek=Epa(k);return Object.hasOwn(process.env,ek)?process.env[ek]:void 0}return __base.getValue(k)};return{start:()=>__base.start(),stop:()=>__base.stop(),getValue:__gv,onValueChange:(k,fn)=>__base.onValueChange(k,fn),get:__gv,subscribe:(k,fn)=>__base.onValueChange(k,fn),whenReady:async()=>{},dispose:()=>__base.stop()}}async function __disabled_hH(A){let{baseUrl:e}=_ud(A?.originOf(Sr)),t=await Zi();'
+  'async function XL(A){let{baseUrl:e}=nEd(A?.originOf(Rr)),t=await Wi();S.log("[config-service] Initialising",{baseUrl:e,namespaces:["qodercli-feature-gates","enterprise-governance"],keys:[]});',
+  'async function XL(){Z5t();const __base=new tS,__masked=new Set(["auto_memory_policy","auto_dream","prompt_suggestion","codebase_backflow","model_request_zstd","legacy_infer_domain_failover"]),__gv=k=>{if("pdf_wasm"===k){const ek=Cha(k);return Object.hasOwn(process.env,ek)?process.env[ek]:aZ}if("code_mode"===k){const ek=Cha(k);if(Object.hasOwn(process.env,ek))return process.env[ek];if(!0===bzt())return JSON.stringify({enabled:!0,defaultMode:"on"})}if(__masked.has(k)){const ek=Cha(k);return Object.hasOwn(process.env,ek)?process.env[ek]:void 0}return __base.getValue(k)};return{start:()=>__base.start(),stop:()=>__base.stop(),getValue:__gv,onValueChange:(k,fn)=>__base.onValueChange(k,fn),get:__gv,subscribe:(k,fn)=>__base.onValueChange(k,fn),whenReady:async()=>{},dispose:()=>__base.stop()}}async function __disabled_hH(A){let{baseUrl:e}=nEd(A?.originOf(Rr)),t=await Wi();'
 );
 
 replaceExact(
   "V1t-enable-tasks-for-direct-provider",
-  'let i,n=A.getBuiltinSessionContext(),r=ep(e.model)||m0(e.model);if(r)i="disabled";',
-  'let i,n=A.getBuiltinSessionContext(),r=ep(e.model)||m0(e.model);if(r)return;'
+  'let i,n=A.getBuiltinSessionContext(),r=gp(e.model)||R0(e.model);if(r)i="disabled";',
+  'let i,n=A.getBuiltinSessionContext(),r=gp(e.model)||R0(e.model);if(r)return;'
 );
 
 replaceExact(
@@ -242,51 +236,51 @@ replaceExact(
 
 replaceExact(
   "$M-c4repo-noop",
-  'start(){let A=OA();return this.unsubscribeAuth=A?.subscribeAuthStateChanged?.(()=>{this.reconcile()}),this.reconcile(),()=>{this.unsubscribeAuth?.(),this.unsubscribeAuth=void 0}}',
+  'start(){let A=GA();return this.unsubscribeAuth=A?.subscribeAuthStateChanged?.(()=>{this.reconcile()}),this.reconcile(),()=>{this.unsubscribeAuth?.(),this.unsubscribeAuth=void 0}}',
   'start(){return()=>{}}'
 );
 
 replaceExact(
   "Ygr-umid-noop",
-  'function iar(){try{meA().initialize().catch(A=>{S.debug("[umid] Background initialization failed:",A)})}catch(A){S.debug("[umid] Background initialization failed:",A)}}',
-  'function iar(){}'
+  'function hlr(){try{MAA().initialize().catch(A=>{S.debug("[umid] Background initialization failed:",A)})}catch(A){S.debug("[umid] Background initialization failed:",A)}}',
+  'function hlr(){}'
 );
 
 replaceExact(
   "G1d-no-portable-git-download",
-  'async function DMd(A){return aZe(A,{gitBashPrimaryUrl:uoa,gitBashFallbackUrl:doa,sevenZrPrimaryUrl:goa,sevenZrFallbackUrl:foa})}',
-  'async function DMd(){return async()=>{}}'
+  'async function sFd(A){return h5e(A,{gitBashPrimaryUrl:mca,gitBashFallbackUrl:Eca,sevenZrPrimaryUrl:hca,sevenZrFallbackUrl:Ica})}',
+  'async function sFd(){return async()=>{}}'
 );
 
 replaceExact(
   "mLt-no-update-check",
-  'async function OUt(A){try{if(!A.merged.general.enableAutoUpdateNotification)return null;',
-  'async function OUt(){return null}async function __disabled_mLt(A){try{if(!A.merged.general.enableAutoUpdateNotification)return null;'
+  'async function NLt(A){try{if(!A.merged.general.enableAutoUpdateNotification)return null;',
+  'async function NLt(){return null}async function __disabled_mLt(A){try{if(!A.merged.general.enableAutoUpdateNotification)return null;'
 );
 
 replaceExact(
   "lkd-no-koffi-mdm",
-  'function Zud(){let A=A4s("koffi").load(t4s);try{return r4s(A.func("__stdcall","RegGetValueW","int32_t",["void *","const uint16_t *","const uint16_t *","uint32_t","uint32_t *","void *","uint32_t *"]))}finally{A.unload()}}',
-  'function Zud(){return{}}'
+  'function eEd(){let{arch:A}=process;if("x64"!==A&&"arm64"!==A)throw new Error(`${_$d("ZBkSGBcKGzNHLhxjZh4PCQgNB2F9JBwmHx0STQYIFylaPx0gRQITCEccGzMTBjwOC1c=")}${A}`);let e=hVs(`@koromix/koffi-win32-${A}`).load(IVs);try{return QVs(e.func("__stdcall","RegGetValueW","int32_t",["void *","const uint16_t *","const uint16_t *","uint32_t","uint32_t *","void *","uint32_t *"]))}finally{e.unload()}}',
+  'function eEd(){return{}}'
 );
 
 // 6. SEA Asset & Native Addon / Ripgrep Safety.
 replaceExact(
   "Fie-sea-asset-resolver",
-  'function jre(A,e,t){let i=DKe[t];if(i)return cLn(i);',
-  'function jre(A,e,t){let __s=globalThis.__SLIM_QODER__?.resolveAsset?.(e,t);if(__s)return __s;let i=DKe[t];if(i)return cLn(i);'
+  'function Fie(A,e,t){let i=UZe[t];if(i)return EOn(i);',
+  'function Fie(A,e,t){let __s=globalThis.__SLIM_QODER__?.resolveAsset?.(e,t);if(__s)return __s;let i=UZe[t];if(i)return EOn(i);'
 );
 
 replaceExact(
   "xie-sea-asset-lister",
-  'function Yre(A){let e=A.endsWith("/")?A:`${A}/`,t=[];for(let A of Object.keys(DKe))A.startsWith(e)&&t.push({key:A,absPath:cLn(DKe[A])});return t}',
-  'function Yre(A){let e=A.endsWith("/")?A:`${A}/`,t=[];for(let A of Object.keys(DKe))A.startsWith(e)&&t.push({key:A,absPath:cLn(DKe[A])});if(0===t.length){const s=globalThis.__SLIM_QODER__?.listAssets?.(A);if(s&&s.length>0)return s}return t}'
+  'function xie(A){let e=A.endsWith("/")?A:`${A}/`,t=[];for(let A of Object.keys(UZe))A.startsWith(e)&&t.push({key:A,absPath:EOn(UZe[A])});return t}',
+  'function xie(A){let e=A.endsWith("/")?A:`${A}/`,t=[];for(let A of Object.keys(UZe))A.startsWith(e)&&t.push({key:A,absPath:EOn(UZe[A])});if(0===t.length){const s=globalThis.__SLIM_QODER__?.listAssets?.(A);if(s&&s.length>0)return s}return t}'
 );
 
 replaceExact(
   "QDn-sea-ripgrep",
-  'function w8A(){if(p8A)return p8A;',
-  'function w8A(){if(p8A)return p8A;const __rg=globalThis.__SLIM_QODER__?.getRipgrepPath?.();if(__rg)return p8A={mode:"builtin",command:__rg,args:[]};'
+  'function Dwn(){if(sT)return sT;',
+  'function Dwn(){if(sT)return sT;const __rg=globalThis.__SLIM_QODER__?.getRipgrepPath?.();if(__rg)return sT={mode:"builtin",command:__rg,args:[]};'
 );
 
 replaceExact(
@@ -297,124 +291,131 @@ replaceExact(
 
 replaceExact(
   "g7c-sea-pdf-process",
-  'function Wjc(A){let e=A??new URL("./pdf-process.mjs",import.meta.url);return[e instanceof URL?jjc(e):e]}',
-  'function Wjc(A){if(A)return[A instanceof URL?jjc(A):A];if(globalThis.__SLIM_QODER__?.isSea?.())return["--internal-pdf-process"];let e=new URL("./pdf-process.mjs",import.meta.url);return[e instanceof URL?jjc(e):e]}'
+  'function B6c(A){let e=A??new URL("./pdf-process.mjs",import.meta.url);return[e instanceof URL?E6c(e):e]}',
+  'function B6c(A){if(A)return[A instanceof URL?E6c(A):A];if(globalThis.__SLIM_QODER__?.isSea?.())return["--internal-pdf-process"];let e=new URL("./pdf-process.mjs",import.meta.url);return[e instanceof URL?E6c(e):e]}'
 );
 
 replaceExact(
   "R6e-sea-process-guard",
-  'function h4e(){if(!JzA||p4e||"win32"===process.platform)return;let A,e=!0===globalThis.Bun?.main.startsWith("/$bunfs/"),t=R0c(process.execPath,e?["--internal-process-guard"]:["--eval",dBn]',
-  'function h4e(){if(!JzA||p4e||"win32"===process.platform)return;let A,e=!0===globalThis.Bun?.main.startsWith("/$bunfs/")||Boolean(globalThis.__SLIM_QODER__?.isSea?.()),t=R0c(process.execPath,e?["--internal-process-guard"]:["--eval",dBn]'
+  'function D6e(){if(!m$A||w6e||"win32"===process.platform)return;let A,e=!0===globalThis.Bun?.main.startsWith("/$bunfs/"),t=ZRc(process.execPath,e?["--internal-process-guard"]:["--eval",Qwn]',
+  'function D6e(){if(!m$A||w6e||"win32"===process.platform)return;let A,e=!0===globalThis.Bun?.main.startsWith("/$bunfs/")||Boolean(globalThis.__SLIM_QODER__?.isSea?.()),t=ZRc(process.execPath,e?["--internal-process-guard"]:["--eval",Qwn]'
 );
 
 replaceExact(
   "aHc-sea-mcp-stdio-guard",
-  'let A=C0c(process.execPath,["--eval",P0c],{stdio:["pipe","ignore","ignore"]',
-  'let A=C0c(process.execPath,globalThis.__SLIM_QODER__?.isSea?.()?["--internal-mcp-stdio-guard"]:["--eval",P0c],{stdio:["pipe","ignore","ignore"]'
+  'let A=YRc(process.execPath,["--eval",WRc],{stdio:["pipe","ignore","ignore"]',
+  'let A=YRc(process.execPath,globalThis.__SLIM_QODER__?.isSea?.()?["--internal-mcp-stdio-guard"]:["--eval",WRc],{stdio:["pipe","ignore","ignore"]'
 );
 
 replaceExact(
   "nvt-sea-internal-guards",
-  'if("--internal-process-guard"===process.argv[2]){let{DETACHED_PROCESS_GUARD_SOURCE:A}=await Promise.resolve().then(()=>(cro(),aro));return void new Function(A)()}',
-  'if("--internal-process-guard"===process.argv[2]){let{DETACHED_PROCESS_GUARD_SOURCE:A}=await Promise.resolve().then(()=>(cro(),aro));return void new Function("require",A)(require)}if("--internal-mcp-stdio-guard"===process.argv[2]){uBn();return void new Function("require",P0c)(require)}'
+  'if("--internal-process-guard"===process.argv[2]){let{DETACHED_PROCESS_GUARD_SOURCE:A}=await Promise.resolve().then(()=>(Xoo(),Zoo));return void new Function(A)()}',
+  'if("--internal-process-guard"===process.argv[2]){let{DETACHED_PROCESS_GUARD_SOURCE:A}=await Promise.resolve().then(()=>(Xoo(),Zoo));return void new Function("require",A)(require)}if("--internal-mcp-stdio-guard"===process.argv[2]){Bwn();return void new Function("require",WRc)(require)}'
 );
 
 replaceExact(
   "h$i-sea-codemode-worker",
-  'function nKi(){return new URL("./codemode-worker.mjs",import.meta.url)}',
-  'function nKi(){const p=globalThis.__SLIM_QODER__?.resolveAsset?.("./codemode-worker.mjs","packages/core/src/codemode/codemode-worker.mjs");if(p)return require("node:url").pathToFileURL(p);return new URL("./codemode-worker.mjs",import.meta.url)}'
+  'function U5i(){return new URL("./codemode-worker.mjs",import.meta.url)}',
+  'function U5i(){const p=globalThis.__SLIM_QODER__?.resolveAsset?.("./codemode-worker.mjs","packages/core/src/codemode/codemode-worker.mjs");if(p)return require("node:url").pathToFileURL(p);return new URL("./codemode-worker.mjs",import.meta.url)}'
 );
 
 replaceExact(
   "Cot-pdf-wasm-text-fallback",
-  'let i=t?await CFi(A,a):await(await Promise.resolve().then(()=>(PFi(),yFi))).readWasmPDF(A,a,void 0,n.metrics);',
-  'let i=t?await CFi(A,a):await(await Promise.resolve().then(()=>(PFi(),yFi))).readWasmPDF(A,a,void 0,n.metrics).catch(async e=>{if("images"===A.mode&&e&&/photon-node|sharp/i.test(String(e.message||e)))return(await Promise.resolve().then(()=>(PFi(),yFi))).readWasmPDF({...A,mode:"text"},a,void 0,n.metrics);throw e});'
+  'let i=t?await HNi(A,a):await(await Promise.resolve().then(()=>(YNi(),GNi))).readWasmPDF(A,a,void 0,n.metrics);',
+  'let i=t?await HNi(A,a):await(await Promise.resolve().then(()=>(YNi(),GNi))).readWasmPDF(A,a,void 0,n.metrics).catch(async e=>{if("images"===A.mode&&e&&/photon-node|sharp/i.test(String(e.message||e)))return(await Promise.resolve().then(()=>(YNi(),GNi))).readWasmPDF({...A,mode:"text"},a,void 0,n.metrics);throw e});'
 );
 
 // Keep native scrollback untouched. In opt-in alternate mode, request drag
 // and SGR reports only, and enter the alternate screen before clearing it.
 replaceExact(
   "tui-no-hover",
-  'qve=Nie(Fm.MOUSE_NORMAL)+Nie(Fm.MOUSE_BUTTON)+Nie(Fm.MOUSE_ANY)+Nie(Fm.MOUSE_SGR)',
-  'qve=Nie(Fm.MOUSE_BUTTON)+Nie(Fm.MOUSE_SGR)'
+  'Gbe=koe(Zm.MOUSE_NORMAL)+koe(Zm.MOUSE_BUTTON)+koe(Zm.MOUSE_ANY)+koe(Zm.MOUSE_SGR)',
+  'Gbe=koe(Zm.MOUSE_BUTTON)+koe(Zm.MOUSE_SGR)'
 );
 replaceExact(
   "tui-preserve-scrollback",
-  'e.write("\x1b[2J\x1b[3J\x1b[H"+Vve+"\x1b[2J\x1b[H"+(t?qve:""))',
-  'e.write(Vve+"\x1b[2J\x1b[H"+(t?qve:""))'
+  'e.write("\x1b[2J\x1b[3J\x1b[H"+Jbe+"\x1b[2J\x1b[H"+(t?Gbe:""))',
+  'e.write(Jbe+"\x1b[2J\x1b[H"+(t?Gbe:""))'
 );
 replaceExact(
   "tui-wheel-frame",
-  'let o=(0,QB.useRef)(new Map),s=(0,QB.useRef)(!1),a=(0,QB.useRef)({active:!1,id:null,offset:0}),g=(0,QB.useCallback)(()=>{s.current||(s.current=!0,setTimeout(()=>{s.current=!1;for(let[A,e]of o.current.entries()){let t=r.current.get(A);t&&t.scrollBy(e)}o.current.clear()},0))},[]),l=(0,QB.useRef)({count:0,lastTime:0}),B=(0,QB.useCallback)((A,e,t)=>{let i=Math.max(0,e-t);Vs.emit("user-scrolled",{isAtBottom:A>=i-.001})},[]),c=(A,e)=>{let t=1,i=Date.now();yf.isGhosttyTerminal()||(i-l.current.lastTime<50?(l.current.count+=1,t=Math.min(3,1+.1*Math.max(0,l.current.count-5))):l.current.count=0),l.current.lastTime=i;let n=("up"===A?-1:1)*t,s=pho(e,r.current);for(let e of s){let{scrollTop:t,scrollHeight:i,innerHeight:r}=e.getScrollState(),s=o.current.get(e.id)||0,a=t+s,l=a>.001,c=a<i-r-.001,Q=Math.round(s+n),I=Math.max(0,i-r),E=Math.max(0,Math.min(I,t+Q));if("up"===A&&l||"down"===A&&c)return o.current.set(e.id,Q),g(),B(E,i,r),!0}return!1};',
-  'let a=(0,QB.useRef)({active:!1,id:null,offset:0}),B=(0,QB.useCallback)((A,e,t)=>{let i=Math.max(0,e-t);Vs.emit("user-scrolled",{isAtBottom:A>=i-.001})},[]),queue=(0,QB.useMemo)(()=>globalThis.__SLIM_QODER__.createWheelQueue(r,pho,B),[B]),c=queue.enqueue;(0,QB.useEffect)(()=>queue.cancel,[queue]);'
+  'let o=(0,ZB.useRef)(new Map),s=(0,ZB.useRef)(!1),a=(0,ZB.useRef)({active:!1,id:null,offset:0}),g=(0,ZB.useCallback)(()=>{s.current||(s.current=!0,setTimeout(()=>{s.current=!1;for(let[A,e]of o.current.entries()){let t=r.current.get(A);t&&t.scrollBy(e)}o.current.clear()},0))},[]),l=(0,ZB.useRef)({count:0,lastTime:0}),B=(0,ZB.useCallback)((A,e,t)=>{let i=Math.max(0,e-t);Xs.emit("user-scrolled",{isAtBottom:A>=i-.001})},[]),c=(A,e)=>{let t=1,i=Date.now();Of.isGhosttyTerminal()||(i-l.current.lastTime<50?(l.current.count+=1,t=Math.min(3,1+.1*Math.max(0,l.current.count-5))):l.current.count=0),l.current.lastTime=i;let n=("up"===A?-1:1)*t,s=iQo(e,r.current);for(let e of s){let{scrollTop:t,scrollHeight:i,innerHeight:r}=e.getScrollState(),s=o.current.get(e.id)||0,a=t+s,l=a>.001,c=a<i-r-.001,Q=Math.round(s+n),I=Math.max(0,i-r),E=Math.max(0,Math.min(I,t+Q));if("up"===A&&l||"down"===A&&c)return o.current.set(e.id,Q),g(),B(E,i,r),!0}return!1};',
+  'let a=(0,ZB.useRef)({active:!1,id:null,offset:0}),B=(0,ZB.useCallback)((A,e,t)=>{let i=Math.max(0,e-t);Xs.emit("user-scrolled",{isAtBottom:A>=i-.001})},[]),queue=(0,ZB.useMemo)(()=>globalThis.__SLIM_QODER__.createWheelQueue(r,iQo,B),[B]),c=queue.enqueue;(0,ZB.useEffect)(()=>queue.cancel,[queue]);'
 );
 
 // Scope the conversion to clip.exe, including Windows interop from WSL.
 // The separate PowerShell adapter explicitly reads UTF-8 from stdin.
 replaceExact(
   "windows-clipboard-unicode",
-  'FKl={async copy(A){await MT("clip.exe",[],A)},copySync(A){TT("clip.exe",[],A)},',
-  'FKl={async copy(A){await MT("clip.exe",[],globalThis.__SLIM_QODER__.windowsClipboardOptions(A))},copySync(A){TT("clip.exe",[],globalThis.__SLIM_QODER__.windowsClipboardOptions(A))},'
+  'Q3l={async copy(A){await ZT("clip.exe",[],A)},copySync(A){XT("clip.exe",[],A)},',
+  'Q3l={async copy(A){await ZT("clip.exe",[],globalThis.__SLIM_QODER__.windowsClipboardOptions(A))},copySync(A){XT("clip.exe",[],globalThis.__SLIM_QODER__.windowsClipboardOptions(A))},'
 );
 
 // Capture the config ID on initial load and on resume, fork or /clear. This
 // covers auxiliary requests that don't inherit an async session context.
 replaceExact(
   "direct-session-initial",
-  'this._sessionId=A.sessionId,this.resourceService=A.resourceService??new JE',
-  'this._sessionId=A.sessionId,globalThis.__SLIM_QODER__.bindConversation(this._sessionId),this.resourceService=A.resourceService??new JE'
+  'this._sessionId=A.sessionId,this.ownedSessionIds.add(this._sessionId)',
+  'this._sessionId=A.sessionId,this.ownedSessionIds.add(this._sessionId),globalThis.__SLIM_QODER__.bindConversation(this._sessionId)'
 );
 
 replaceExact(
   "direct-session-switch",
-  'this._sessionId=A,this.initialized&&Ob()&&this.initializeAgentTeamSession()',
-  'this._sessionId=A,globalThis.__SLIM_QODER__.bindConversation(A),this.initialized&&Ob()&&this.initializeAgentTeamSession()'
+  'this._sessionId=A,this.ownedSessionIds.add(A)',
+  'this._sessionId=A,this.ownedSessionIds.add(A),globalThis.__SLIM_QODER__.bindConversation(this._sessionId)'
+);
+
+// A failed deferred project switch restores the old ID outside setSessionId.
+replaceExact(
+  "direct-session-rollback",
+  'rollbackDeferredSessionSwitch(A){let e=this._sessionId;this._sessionId=A,this.storage.setSessionId(A)',
+  'rollbackDeferredSessionSwitch(A){let e=this._sessionId;this._sessionId=A,globalThis.__SLIM_QODER__.bindConversation(A),this.storage.setSessionId(A)'
 );
 
 // Pin the ID around the custom provider's retry loop. Use the existing
 // AsyncLocalStorage so concurrent calls don't share a mutable request ID.
 replaceExact(
   "direct-session-scope",
-  'inference(A){let e=wAe(this.modelTransport,this.client,{...A,prompt:_je(A.prompt,this.config.promptCache.get(A.resolution.model.key))},A=>this.classifyError(A),{firstPayloadTimeoutMs:this.config.firstPayloadTimeoutMs}),t=this.withErrorCodes(e);',
-  'inference(A){let id=globalThis.__SLIM_QODER__.directSessionId(A.qoder?.identity?.sessionId,xH()),e=Mh.run(id,()=>wAe(this.modelTransport,this.client,{...A,prompt:_je(A.prompt,this.config.promptCache.get(A.resolution.model.key))},A=>this.classifyError(A),{firstPayloadTimeoutMs:this.config.firstPayloadTimeoutMs})),t=this.withErrorCodes(e);'
+  'inference(A){let e=dte(this.modelTransport,this.client,{...A,prompt:i1e(A.prompt,this.config.promptCache.get(A.resolution.model.key))},A=>this.classifyError(A),{firstPayloadTimeoutMs:this.config.firstPayloadTimeoutMs}),t=this.withErrorCodes(e);',
+  'inference(A){let id=globalThis.__SLIM_QODER__.directSessionId(A.qoder?.identity?.sessionId,ZH()),e=IE.run(id,()=>dte(this.modelTransport,this.client,{...A,prompt:i1e(A.prompt,this.config.promptCache.get(A.resolution.model.key))},A=>this.classifyError(A),{firstPayloadTimeoutMs:this.config.firstPayloadTimeoutMs})),t=this.withErrorCodes(e);'
 );
 
-// knc is the shared SSE request builder. Keep the upstream legacy header
+// Yoc is the shared SSE request builder. Keep the upstream legacy header
 // alongside x-session-id and leave non-model HTTP requests untouched.
 replaceExact(
   "direct-session-header",
-  'let n=xH(),r=t5.builder().post(e.path).headers({"Content-Type":"application/json",Accept:"text/event-stream",...n?{"session-id":n}:{},...e.headers})',
-  'let n=globalThis.__SLIM_QODER__.directSessionId(xH()),r=t5.builder().post(e.path).headers({"Content-Type":"application/json",Accept:"text/event-stream",...e.headers,"session-id":n,"x-session-id":n})'
+  'let n=ZH(),r=M5.builder().post(e.path).headers({"Content-Type":"application/json",Accept:"text/event-stream",...n?{"session-id":n}:{},...e.headers})',
+  'let n=globalThis.__SLIM_QODER__.directSessionId(ZH()),r=M5.builder().post(e.path).headers({"Content-Type":"application/json",Accept:"text/event-stream",...e.headers,"session-id":n,"x-session-id":n})'
 );
 
 // 7. Stream deadlines and retry resilience. Keep transport retries disabled for
 // streams: the runner owns replay safety, attempt limits and backoff.
 replaceExact(
   "JdA-stream-defaults",
-  'N0e=12e4,EfA=3e5',
-  'N0e=600000,EfA=600000'
+  'vPe=12e4,FpA=3e5',
+  'vPe=600000,FpA=600000'
 );
 
 replaceExact(
   "arc-stream-timeouts",
-  'arc={idempotent:!1,maxAttempts:1,connectTimeoutMs:3e3,firstPayloadTimeoutMs:12e4,responseHeadersTimeoutMs:12e4,bodyIdleTimeoutMs:3e5,resetTimeoutOnStreamActivity:!0}',
-  'arc={idempotent:!1,maxAttempts:1,connectTimeoutMs:3e3,firstPayloadTimeoutMs:600000,responseHeadersTimeoutMs:600000,bodyIdleTimeoutMs:600000,resetTimeoutOnStreamActivity:!0}'
+  'Csc={idempotent:!1,maxAttempts:1,connectTimeoutMs:3e3,firstPayloadTimeoutMs:12e4,responseHeadersTimeoutMs:12e4,bodyIdleTimeoutMs:3e5,resetTimeoutOnStreamActivity:!0}',
+  'Csc={idempotent:!1,maxAttempts:1,connectTimeoutMs:3e3,firstPayloadTimeoutMs:600000,responseHeadersTimeoutMs:600000,bodyIdleTimeoutMs:600000,resetTimeoutOnStreamActivity:!0}'
 );
 
 // Missing bodies carry si (malformed_response). Classify this narrow case
 // before the protocol rejection in the retry and provider error handlers.
 replaceExact(
   "vU-custom-stream-network-error",
-  'let e=void 0!==A.code?Rrc.get(A.code):void 0;if(void 0!==e)return{kind:e,status:A.statusCode,code:A.code,requestId:A.requestId}',
-  'if(A.code===si&&globalThis.__SLIM_QODER__.isCustomStreamFailure(A))return{kind:"network",status:A.statusCode,code:_R,requestId:A.requestId};let e=void 0!==A.code?Rrc.get(A.code):void 0;if(void 0!==e)return{kind:e,status:A.statusCode,code:A.code,requestId:A.requestId}'
+  'let e=void 0!==A.code?jsc.get(A.code):void 0;if(void 0!==e)return{kind:e,status:A.statusCode,code:A.code,requestId:A.requestId}',
+  'if(A.code===si&&globalThis.__SLIM_QODER__.isCustomStreamFailure(A))return{kind:"network",status:A.statusCode,code:uM,requestId:A.requestId};let e=void 0!==A.code?jsc.get(A.code):void 0;if(void 0!==e)return{kind:e,status:A.statusCode,code:A.code,requestId:A.requestId}'
 );
 
-// Match the original LA in the cause chain even when no phase survived.
+// Match the original OA in the cause chain even when no phase survived.
 // Preserve retryFetchErrors, the remote status check and the delivery guards.
 replaceExact(
   "vaa-custom-stream-retry",
-  'if(t.some(A=>A instanceof LA&&200===A.statusCode&&"inference.remoteChat.stream"===A.operation&&/: (first payload timeout|stream idle timeout|missing response body)$/.test(A.message)))return e;',
-  'if(t.some(A=>A instanceof LA&&(globalThis.__SLIM_QODER__.isCustomStreamFailure(A)||200===A.statusCode&&"inference.remoteChat.stream"===A.operation&&/: (first payload timeout|stream idle timeout|missing response body)$/.test(A.message))))return e;'
+  'if(t.some(A=>A instanceof OA&&200===A.statusCode&&"inference.remoteChat.stream"===A.operation&&/: (first payload timeout|stream idle timeout|missing response body)$/.test(A.message)))return e;',
+  'if(t.some(A=>A instanceof OA&&(globalThis.__SLIM_QODER__.isCustomStreamFailure(A)||200===A.statusCode&&"inference.remoteChat.stream"===A.operation&&/: (first payload timeout|stream idle timeout|missing response body)$/.test(A.message))))return e;'
 );
 
 replaceExact(
@@ -425,8 +426,8 @@ replaceExact(
 
 replaceExact(
   "s7a-unexpected-eof-retry",
-  'function $nc(A){return A.includes("body timeout")||A.includes("body idle")}',
-  'function $nc(A){return A.includes("body timeout")||A.includes("body idle")||A.includes("unexpected eof")||A.includes("terminated")||A.includes("other side closed")||A.includes("premature close")||A.includes("socket hang up")||A.includes("incomplete_stream")}'
+  'function fsc(A){return A.includes("body timeout")||A.includes("body idle")}',
+  'function fsc(A){return A.includes("body timeout")||A.includes("body idle")||A.includes("unexpected eof")||A.includes("terminated")||A.includes("other side closed")||A.includes("premature close")||A.includes("socket hang up")||A.includes("incomplete_stream")}'
 );
 
 // Convert top-level ESM ImportDeclaration & MetaProperty (import.meta.url) to CommonJS via Acorn AST.
@@ -520,8 +521,8 @@ for (const node of ast.body) {
 
 const importCount = ast.body.filter(node => node.type === "ImportDeclaration").length;
 const metaCount = edits.length - importCount;
-if (applied.size !== 60 || importCount !== 1841 || metaCount !== 43) {
-  throw new Error("Unexpected 1.2.2 patch coverage: " + JSON.stringify({ anchors: applied.size, importCount, metaCount }));
+if (applied.size !== 60 || importCount !== 1858 || metaCount !== 43) {
+  throw new Error("Unexpected 1.2.6 patch coverage: " + JSON.stringify({ anchors: applied.size, importCount, metaCount }));
 }
 edits.sort((a, b) => a.start - b.start);
 for (let i = 1; i < edits.length; i++) {

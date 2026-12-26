@@ -2,11 +2,16 @@
 
 [English](README.md) · [Apache-2.0](LICENSE) · [Notice](NOTICE) · [补丁清单](PATCHES.md) · [第三方声明](THIRD-PARTY-NOTICES.md)
 
-**`slim-qoder 1.2.2-slim.5`** 是直接基于上游 `@qoder-ai/qodercli` (`1.2.2`) npm 发布包（`qodercli.js`）裁剪并构建的独立 Node 24 Single Executable Application (SEA) CLI，保留上游 Apache-2.0 版权与机械工作区安全边界，彻底移除遥测、远程配置、自动更新和 Qoder Cloud / OAuth 登录门控。
+**`slim-qoder 1.2.6-slim.1`** 是直接基于上游 `@qoder-ai/qodercli` (`1.2.6`) npm 发布包（`qodercli.js`）裁剪并构建的独立 Node 24 Single Executable Application (SEA) CLI，保留上游 Apache-2.0 版权与机械工作区安全边界，彻底移除遥测、远程配置、自动更新和 Qoder Cloud / OAuth 登录门控。
 
-## 上游 1.2.1 至 1.2.2 的累计变化
+## 上游 1.2.3 至 1.2.6 的变化
 
-对比 1.2.0 和 1.2.2 的发布包，可以看到会话新增了动态添加和移除 MCP 服务器的命令（`mcp_add_server` 和 `mcp_remove_server`），代码审查新增了本地配置文件 `code-review-state.json` 和 `ReportFindings` 工具。由于没有单独核对 1.2.1 发布包，这里只列出两版累计变化。
+逐版对比 npm 发布包后，确认了以下变化。
+
+- **1.2.3** 在权限提示中显示触发规则的来源，导出对话时增加覆盖确认。旧的 `model_max_output_tokens` 远程配置已移除。
+- **1.2.4** 改进了文件编辑和 PDF 页码错误提示，增加了 `PreCompact` 钩子的指令提示。上游的 `auto_compact_threshold` 远程实验在此版本中保持关闭。
+- **1.2.5** 在退出或跨项目恢复会话前提示仍在运行的后台任务。若项目切换回滚，slim-qoder 会同步恢复原会话的 `x-session-id`。
+- **1.2.6** 为权限模式控制请求增加 `preservePlanMode` 和 `preserve_plan_mode` 参数。上游默认输出上限提高至 64,000 个令牌，slim-qoder 仍默认使用 131,072 个输出令牌和 500,000 个上下文令牌。
 
 新版流式传输单独设置响应头超时。本构建将响应头、首包和流空闲超时默认值统一为 600000 毫秒。可通过 `QODER_FIRST_PAYLOAD_TIMEOUT_MS` 和 `QODER_STREAM_IDLE_TIMEOUT_MS` 覆盖直连模型的首包和空闲计时器。输出前停流可重试，包括只收到 SSE 注释心跳的情况。HTTP 400 请求被拒绝时立即返回错误。
 
@@ -55,12 +60,11 @@ slim-qoder -p -provider responses -m gpt-4o "列出项目入口"
 
 需要 **Node.js 24.18+**（已在 `v24.18.0` 与 CI `24.23.0` 验证）以及 **Python 3.12+**（用于 Windows SEA PE 资源注入）。
 
-构建脚本可自动校验并解压本地归档 `../../qoder-cli/sample/qodercli-1.2.2.tgz`。单独克隆仓库时，请先运行以下命令准备上游包。补丁脚本会核对包版本、入口文件 SHA-256、每个锚点的唯一性和 AST 转换数量。
+以下命令只下载 npm 发布包。构建脚本首次解压时会核验归档的 SHA-256，并将文件放入 `.build/upstream/1.2.6/`。每次构建都会核对包版本、入口文件 SHA-256、补丁锚点唯一性和 AST 转换数量。
 
 ```sh
 mkdir -p .build/upstream
-npm pack @qoder-ai/qodercli@1.2.2 --ignore-scripts --pack-destination .build/upstream
-tar -xzf .build/upstream/qoder-ai-qodercli-1.2.2.tgz -C .build/upstream
+npm pack @qoder-ai/qodercli@1.2.6 --ignore-scripts --pack-destination .build/upstream
 ```
 
 ```sh

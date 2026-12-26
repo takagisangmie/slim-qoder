@@ -2,11 +2,16 @@
 
 [简体中文](README.zh-CN.md) · [Apache-2.0](LICENSE) · [Notice](NOTICE) · [Patch Manifest](PATCHES.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-**`slim-qoder 1.2.2-slim.5`** is a trimmed, standalone Node 24 Single Executable Application (SEA) CLI built directly from the upstream `@qoder-ai/qodercli` (`1.2.2`) npm bundle (`qodercli.js`), preserving upstream Apache-2.0 notices and mechanical workspace safety while removing all telemetry, update checks, and Qoder Cloud / OAuth lock-in walls.
+**`slim-qoder 1.2.6-slim.1`** is a trimmed, standalone Node 24 Single Executable Application (SEA) CLI built directly from the upstream `@qoder-ai/qodercli` (`1.2.6`) npm bundle (`qodercli.js`), preserving upstream Apache-2.0 notices and mechanical workspace safety while removing all telemetry, update checks, and Qoder Cloud / OAuth lock-in walls.
 
-## Upstream changes through 1.2.2
+## Changes in upstream 1.2.3 through 1.2.6
 
-Compared with 1.2.0, the 1.2.1–1.2.2 update adds session commands for adding and removing MCP servers (`mcp_add_server` and `mcp_remove_server`), local code review settings in `code-review-state.json` and a `ReportFindings` tool. These are cumulative bundle changes. The intermediate 1.2.1 package was not examined separately.
+A comparison of the four npm releases with their predecessors showed these changes.
+
+- **1.2.3** explains which rules triggered permission prompts and asks before overwriting an exported conversation. The old `model_max_output_tokens` remote setting was removed.
+- **1.2.4** improves edit and PDF page errors and shows instructions from `PreCompact` hooks. The upstream `auto_compact_threshold` remote experiment stays off in this build.
+- **1.2.5** warns about running background tasks before exiting or resuming in another project. If the switch rolls back, slim-qoder restores the previous conversation’s `x-session-id`.
+- **1.2.6** accepts `preservePlanMode` and `preserve_plan_mode` in permission mode control requests. Upstream raised the output default to 64,000 tokens. This build keeps the 131,072-token output and 500,000-token context defaults.
 
 The streaming transport now has a separate response header timeout. This build gives headers, the first payload and idle streams a 600000 ms default. Set `QODER_FIRST_PAYLOAD_TIMEOUT_MS` and `QODER_STREAM_IDLE_TIMEOUT_MS` to override the provider timers in milliseconds. A stalled stream before output can retry, including when only SSE comments arrived. A rejected HTTP 400 request fails immediately.
 
@@ -55,12 +60,11 @@ slim-qoder -p -provider responses -m gpt-4o "List project entry points"
 
 Requires **Node.js 24.18+** (tested on `v24.18.0` / CI `24.23.0`) and **Python 3.12+** (Windows PE resource injection for SEA).
 
-The build can extract the verified local archive `../../qoder-cli/sample/qodercli-1.2.2.tgz` automatically. For a standalone checkout, stage the package first with the commands below. The patcher checks the package version, bundle SHA-256, unique patch matches and AST conversion counts.
+Fetch the npm archive with these commands. The build verifies the archive SHA-256 before extracting it into `.build/upstream/1.2.6/`. Each build checks the package version, bundle SHA-256, unique patch matches and AST conversion counts.
 
 ```sh
 mkdir -p .build/upstream
-npm pack @qoder-ai/qodercli@1.2.2 --ignore-scripts --pack-destination .build/upstream
-tar -xzf .build/upstream/qoder-ai-qodercli-1.2.2.tgz -C .build/upstream
+npm pack @qoder-ai/qodercli@1.2.6 --ignore-scripts --pack-destination .build/upstream
 ```
 
 ```sh

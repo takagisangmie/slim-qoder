@@ -96,8 +96,8 @@
     process.env.COLORTERM ||= "truecolor";
   }
 
-  const VERSION = "1.2.2-slim.5";
-  const DISPLAY_VERSION = "slim-qoder 1.2.2-slim.5";
+  const VERSION = "1.2.6-slim.1";
+  const DISPLAY_VERSION = "slim-qoder 1.2.6-slim.1";
   const DEFAULT_CONTEXT_WINDOW = 500000;
   const DEFAULT_MAX_TOKENS = 131072;
 

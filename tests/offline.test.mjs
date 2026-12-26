@@ -193,11 +193,11 @@ function writeResponsesSseOk(res, text) {
 test("CJS bundle --version and --help", async () => {
   const v1 = await runCli(["--version"]);
   assert.equal(v1.code, 0, v1.stderr);
-  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.2-slim.5");
+  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.6-slim.1");
 
   const v2 = await runCli(["-version"]);
   assert.equal(v2.code, 0, v2.stderr);
-  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.2-slim.5");
+  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.6-slim.1");
 
   const h = await runCli(["--help"]);
   assert.equal(h.code, 0, h.stderr);
@@ -211,7 +211,7 @@ test("CJS bundle --version and --help", async () => {
 
 test("Windows clip.exe sync and async copies send BOM-prefixed UTF-16LE without touching the clipboard", async () => {
   // Run the generated adapter with both process launchers replaced by spies.
-  const adapter = fs.readFileSync(bundlePath, "utf8").match(/FKl=(\{async copy\(A\).*?\}),QOo=FKl/);
+  const adapter = fs.readFileSync(bundlePath, "utf8").match(/Q3l=(\{async copy\(A\).*?\}),uYo=Q3l/);
   assert.ok(adapter, "missing bundled clip.exe adapter");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-clipboard-"));
   try {
@@ -226,7 +226,7 @@ test("Windows clip.exe sync and async copies send BOM-prefixed UTF-16LE without 
         assert.equal(options.windowsHide, true);
         calls.push(options.input);
       }
-      const MT = capture, TT = capture;
+      const ZT = capture, XT = capture;
       const clipboard = ${adapter[1]};
       (async () => {
         for (const text of ["我查看了 runs/ 下的 207 份 report.json → 1,792 去重", "A\\r\\n中文 🚀", ""]) {
@@ -244,6 +244,40 @@ test("Windows clip.exe sync and async copies send BOM-prefixed UTF-16LE without 
           }
         }
       })().catch(err => { console.error(err); process.exitCode = 1; });
+    `], { prefixArgs: [], cwd: tmp, env: makeIsolatedEnv(tmp) });
+    assert.equal(result.code, 0, result.stderr);
+  } finally {
+    cleanRmSync(tmp);
+  }
+});
+
+test("Deferred project switch rollback restores the previous direct session ID", async () => {
+  const source = fs.readFileSync(bundlePath, "utf8");
+  const change = source.match(/setSessionId\(A\)\{let e=this\._sessionId,.*?\}(?=setFileHistoryManager\()/);
+  const rollback = source.match(/rollbackDeferredSessionSwitch\(A\)\{.*?\}(?=resetConversationTransientState\()/);
+  assert.ok(change && rollback, "missing bundled project-switch methods");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-switch-"));
+  try {
+    const shim = path.join(repoRoot, "src", "runtime-shim.cjs");
+    const result = await runCli(["-e", `
+      const assert = require("node:assert/strict");
+      require(${JSON.stringify(shim)});
+      const api = globalThis.__SLIM_QODER__;
+      const stored = [];
+      const config = {
+        _sessionId: "old-chat", ownedSessionIds: new Set(["old-chat"]),
+        deferredSessionSwitchDepth: 1, deferredNewlyAddedSessionIds: new Set(),
+        registeredTaskOutputDirs: new Set(), storage: { setSessionId(id) { stored.push(id); } },
+        registerCurrentSessionTaskOutputDir() {}, rebindAgentsRefreshedSubscription() {},
+        ${change[0]}, ${rollback[0]}
+      };
+      api.bindConversation(config._sessionId);
+      config.setSessionId("candidate-chat");
+      assert.equal(api.directSessionId(), "candidate-chat");
+      config.rollbackDeferredSessionSwitch("old-chat");
+      assert.equal(api.directSessionId(), "old-chat");
+      assert.deepEqual(stored, ["candidate-chat", "old-chat"]);
+      assert.deepEqual([...config.ownedSessionIds], ["old-chat"]);
     `], { prefixArgs: [], cwd: tmp, env: makeIsolatedEnv(tmp) });
     assert.equal(result.code, 0, result.stderr);
   } finally {
@@ -722,7 +756,7 @@ if (process.platform === "win32" && targetExe) {
     ["openai", "gpt-direct-probe", "/v1/chat/completions", writeOpenAiChatSseOk],
     ["responses", "gpt-responses-probe", "/v1/responses", writeResponsesSseOk]
   ]) {
-    test("Windows ConPTY interactive direct chat via " + provider, async () => {
+    test("Windows ConPTY interactive direct chat via " + provider, async (t) => {
       const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "slim-tui-")));
       const cwd = path.join(tmp, "work");
       fs.mkdirSync(cwd);
@@ -783,6 +817,9 @@ if (process.platform === "win32" && targetExe) {
         assert.match(screen, /SHELL_EXIT 0/);
         assert.equal(states?.length, 2);
         assert.equal(states[0], states[1], "code pages and console modes must be restored");
+        t.diagnostic(provider + " before and after exit: " + states[0]);
+        assert.ok(!/\x1b\[\?(?:1000|1002|1003|1006|1049)h/.test(result.stdout),
+          "default chat should keep native terminal scrollback");
         assert.equal(screen.match(/ATTACHED 1/g)?.length, 2);
         assert.doesNotMatch(screen, /critical error|Could not verify the current directory|compaction failed/i);
         assert.match(screen, /Interaction Summary/);
@@ -890,7 +927,7 @@ test("Standalone SEA binary in clean temp dir under restricted PATH", { skip: !t
 
     const v = await runCli(["--version"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
     assert.equal(v.code, 0, v.stderr);
-    assert.equal(v.stdout.trim(), "slim-qoder 1.2.2-slim.5");
+    assert.equal(v.stdout.trim(), "slim-qoder 1.2.6-slim.1");
 
     const h = await runCli(["--help"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
     assert.equal(h.code, 0, h.stderr);

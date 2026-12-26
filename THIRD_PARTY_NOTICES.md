@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-`slim-qoder` is derived from `@qoder-ai/qodercli` (`1.2.2`), licensed under the Apache License, Version 2.0. Upstream copyright, license, and third-party dependency attributions are preserved verbatim in:
+`slim-qoder` is derived from `@qoder-ai/qodercli` (`1.2.6`), licensed under the Apache License, Version 2.0. Upstream copyright, license, and third-party dependency attributions are preserved verbatim in:
 
 - [LICENSE](LICENSE)
 - [NOTICE](NOTICE)

@@ -73,7 +73,7 @@ const pdfiumWasm = path.join(upstreamBundle, "pdfium", "pdfium.esm.wasm");
 seaAssets["packages/core/src/utils/pdfium/pdfium.esm.wasm"] = pdfiumWasm;
 seaAssets["packages/core/src/codemode/codemode-worker.mjs"] = path.join(upstreamBundle, "codemode-worker.mjs");
 if (Object.keys(seaAssets).length !== 18 || Object.values(seaAssets).some(file => !fs.statSync(file).size)) {
-  throw new Error("Expected 18 non-empty Qoder 1.2.2 SEA assets");
+  throw new Error("Expected 18 non-empty Qoder 1.2.6 SEA assets");
 }
 
 // Optional bundled ripgrep binary.
