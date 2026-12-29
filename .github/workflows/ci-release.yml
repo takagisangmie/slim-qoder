@@ -44,12 +44,12 @@ jobs:
         if: runner.os == 'Windows'
         with:
           python-version: "3.12"
-      - name: Fetch pinned upstream @qoder-ai/qodercli@1.2.6 bundle
+      - name: Fetch pinned upstream @qoder-ai/qodercli@1.2.7 bundle
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p .build/upstream
-          npm pack @qoder-ai/qodercli@1.2.6 --ignore-scripts --pack-destination .build/upstream
+          npm pack @qoder-ai/qodercli@1.2.7 --ignore-scripts --pack-destination .build/upstream
       - name: Fetch pinned ripgrep for Windows
         if: runner.os == 'Windows'
         shell: pwsh

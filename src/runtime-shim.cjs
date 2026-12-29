@@ -96,8 +96,8 @@
     process.env.COLORTERM ||= "truecolor";
   }
 
-  const VERSION = "1.2.6-slim.1";
-  const DISPLAY_VERSION = "slim-qoder 1.2.6-slim.1";
+  const VERSION = "1.2.7-slim.1";
+  const DISPLAY_VERSION = "slim-qoder 1.2.7-slim.1";
   const DEFAULT_CONTEXT_WINDOW = 500000;
   const DEFAULT_MAX_TOKENS = 131072;
 
@@ -866,8 +866,8 @@
   function findDevBundleDir() {
     if (runningInSea) return null;
     const candidates = [
+      path.resolve(__dirname, "..", ".build", "upstream", "1.2.7", "package", "bundle"),
       process.env.SLIM_QODER_UPSTREAM_DIR,
-      path.resolve(__dirname, "..", ".build", "upstream", "1.2.6", "package", "bundle"),
       path.resolve(__dirname, "..", ".build", "upstream", "package", "bundle")
     ].filter(Boolean);
     for (const c of candidates) {
@@ -1057,6 +1057,8 @@
 
     const posGlobs = [];
     const negGlobs = [];
+    const typeGlobs = new Map();
+    const selectedTypes = new Set();
     let pattern = null;
 
     for (let i = 0; i < args.length; i++) {
@@ -1065,9 +1067,20 @@
         const g = args[++i];
         if (g.startsWith("!")) negGlobs.push(globToRegex(g.slice(1)));
         else posGlobs.push(globToRegex(g));
+      } else if (a === "--type-add" && i + 1 < args.length) {
+        // Qoder 1.2.7 uses a named ripgrep type for simple Glob patterns.
+        const spec = args[++i];
+        const colon = spec.indexOf(":");
+        if (colon > 0) {
+          const name = spec.slice(0, colon);
+          if (!typeGlobs.has(name)) typeGlobs.set(name, []);
+          typeGlobs.get(name).push(globToRegex(spec.slice(colon + 1)));
+        }
+      } else if ((a === "--type" || a === "-t") && i + 1 < args.length) {
+        selectedTypes.add(args[++i]);
       } else if (a === "-e" && i + 1 < args.length) {
         pattern = args[++i];
-      } else if ((a === "-A" || a === "-B" || a === "-C" || a === "--max-count" || a === "-m" || a === "--type" || a === "-t") && i + 1 < args.length) {
+      } else if ((a === "-A" || a === "-B" || a === "-C" || a === "--max-count" || a === "-m") && i + 1 < args.length) {
         i++;
       } else if (!a.startsWith("-") && pattern === null && !isFilesOnly) {
         pattern = a;
@@ -1077,9 +1090,11 @@
     const st = fs.existsSync(target) ? fs.statSync(target) : null;
     if (!st) return [];
     const allFiles = st.isFile() ? [target] : walkFilesSync(target, { includeHidden, noIgnore });
+    const types = [...selectedTypes].flatMap(name => typeGlobs.get(name) || []);
     const filtered = allFiles.filter((f) => {
       const rel = path.relative(target, f).replace(/\\/g, "/");
       for (const ng of negGlobs) if (ng.test(rel) || ng.test(path.basename(f))) return false;
+      if (types.length && !types.some(re => re.test(rel) || re.test(path.basename(f)))) return false;
       if (posGlobs.length > 0) {
         return posGlobs.some((pg) => pg.test(rel) || pg.test(path.basename(f)));
       }
@@ -1087,7 +1102,10 @@
     });
 
     if (isFilesOnly) {
-      return filtered.map((f) => path.relative(cwd, f) || f);
+      const paths = filtered.map((f) => path.relative(cwd, f) || f);
+      // The Glob reader joins stdout chunks with LF, then splits on NUL.
+      if (opts.outputDelimiter === "\0" && paths.length) return [paths.join("\0") + "\0"];
+      return paths;
     }
     if (!pattern) return [];
 

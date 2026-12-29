@@ -40,8 +40,9 @@ function runCli(args, { cwd, env, exe = process.execPath, prefixArgs = [bundlePa
     let stderr = "";
     let settled = false;
     let timedOut = false;
-    child.stdout.on("data", (d) => (stdout += d.toString("utf8")));
-    child.stderr.on("data", (d) => (stderr += d.toString("utf8")));
+    // A pipe read can split a UTF-8 character in a long ConPTY transcript.
+    child.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
+    child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
     const timer = setTimeout(() => {
       if (settled) return;
       timedOut = true;
@@ -193,11 +194,11 @@ function writeResponsesSseOk(res, text) {
 test("CJS bundle --version and --help", async () => {
   const v1 = await runCli(["--version"]);
   assert.equal(v1.code, 0, v1.stderr);
-  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.6-slim.1");
+  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.7-slim.1");
 
   const v2 = await runCli(["-version"]);
   assert.equal(v2.code, 0, v2.stderr);
-  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.6-slim.1");
+  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.7-slim.1");
 
   const h = await runCli(["--help"]);
   assert.equal(h.code, 0, h.stderr);
@@ -209,9 +210,44 @@ test("CJS bundle --version and --help", async () => {
   assert.match(h.stdout, /--dangerously-skip-permissions/);
 });
 
+test("CJS assets resolve from the pinned npm extraction on clean and previously used runners", async () => {
+  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "slim-dev-assets-")));
+  try {
+    const version = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8")).version.split("-")[0];
+    const cache = path.join(tmp, ".build", "upstream");
+    const pinned = path.join(cache, version, "package", "bundle");
+    const legacy = path.join(cache, "package", "bundle");
+    const shim = path.join(tmp, "dist", "shim.cjs");
+    fs.mkdirSync(path.dirname(shim));
+    fs.copyFileSync(path.join(repoRoot, "src", "runtime-shim.cjs"), shim);
+    for (const bundle of [pinned, legacy]) {
+      for (const dir of ["builtin", "qoder", "pdfium"]) fs.mkdirSync(path.join(bundle, dir), { recursive: true });
+      for (const file of ["builtin/SKILL.md", "qoder/SKILL.md", "codemode-worker.mjs", "pdfium/pdfium.esm.wasm"]) {
+        fs.writeFileSync(path.join(bundle, file), version);
+      }
+      const result = await runCli(["-e", `
+        const assert = require("node:assert/strict");
+        const path = require("node:path");
+        const expected = ${JSON.stringify(pinned)};
+        require(${JSON.stringify(shim)});
+        const api = globalThis.__SLIM_QODER__;
+        assert.equal(api.resolveAsset("./codemode-worker.mjs"), path.join(expected, "codemode-worker.mjs"));
+        assert.equal(api.resolveAsset("", "packages/core/src/utils/pdfium/pdfium.esm.wasm"),
+          path.join(expected, "pdfium", "pdfium.esm.wasm"));
+        for (const [prefix, dir] of [["packages/core/src/skills/builtin", "builtin"], ["packages/qoder/skills", "qoder"]]) {
+          assert.deepEqual(api.listAssets(prefix), [{ key: prefix + "/SKILL.md", absPath: path.join(expected, dir, "SKILL.md") }]);
+        }
+      `], { prefixArgs: [], cwd: tmp, env: makeIsolatedEnv(tmp) });
+      assert.equal(result.code, 0, result.stderr);
+    }
+  } finally {
+    cleanRmSync(tmp);
+  }
+});
+
 test("Windows clip.exe sync and async copies send BOM-prefixed UTF-16LE without touching the clipboard", async () => {
   // Run the generated adapter with both process launchers replaced by spies.
-  const adapter = fs.readFileSync(bundlePath, "utf8").match(/Q3l=(\{async copy\(A\).*?\}),uYo=Q3l/);
+  const adapter = fs.readFileSync(bundlePath, "utf8").match(/G3g=(\{async copy\(A\).*?\}),PYo=G3g/);
   assert.ok(adapter, "missing bundled clip.exe adapter");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-clipboard-"));
   try {
@@ -226,7 +262,7 @@ test("Windows clip.exe sync and async copies send BOM-prefixed UTF-16LE without 
         assert.equal(options.windowsHide, true);
         calls.push(options.input);
       }
-      const ZT = capture, XT = capture;
+      const _F = capture, $F = capture;
       const clipboard = ${adapter[1]};
       (async () => {
         for (const text of ["我查看了 runs/ 下的 207 份 report.json → 1,792 去重", "A\\r\\n中文 🚀", ""]) {
@@ -343,6 +379,9 @@ test("Runtime shim telemetry blocker, argv normalization, and JS ripgrep fallbac
   try {
     fs.mkdirSync(path.join(tmp, "sub"), { recursive: true });
     fs.writeFileSync(path.join(tmp, "sub", "hello.ts"), "export const token = 'NEEDLE_123';\n");
+    fs.writeFileSync(path.join(tmp, "other.ts"), "");
+    fs.writeFileSync(path.join(tmp, "omit.ts"), "");
+    fs.writeFileSync(path.join(tmp, "readme.md"), "");
     const shimPath = path.join(repoRoot, "src", "runtime-shim.cjs");
     const check = await runCli(
       [
@@ -410,6 +449,12 @@ test("Runtime shim telemetry blocker, argv normalization, and JS ripgrep fallbac
         assert.equal(s.isBlockedNonLlmUrl("https://api.anthropic.com/v1/messages"), false);
         const files = s.fallbackRipgrep(["--files"], ".", { cwd: ${JSON.stringify(tmp)} });
         assert.ok(files.some((f) => f.endsWith("hello.ts")));
+        const chunks = s.fallbackRipgrep(
+          ["--files", "--null", "--type-add", "qoderglob:**/*.ts", "--type", "qoderglob", "--sort=modified", "--glob", "!omit.ts"],
+          ".", { cwd: process.cwd(), outputDelimiter: "\\0" }
+        );
+        assert.deepEqual(chunks.join("\\n").split("\\0").filter(Boolean).sort(),
+          ["other.ts", require("node:path").join("sub", "hello.ts")]);
         const matches = s.fallbackRipgrep(["-n", "NEEDLE_123"], ".", { cwd: ${JSON.stringify(tmp)} });
         assert.equal(matches.length, 1);
         assert.match(matches[0], /hello\\.ts:1:/);
@@ -679,10 +724,12 @@ async function checkAnthropicTimeout({ idle = false, heartbeat = false, exe } = 
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.write(": ping\n\n");
     }
+    // Allow for a delayed socket close callback under load. Still fail before
+    // the other client deadline (20 s) can mask a missing 800 ms override.
     watchdog = setTimeout(() => {
       timedOutOnServer = true;
       res.destroy();
-    }, 6000);
+    }, 15000);
     res.once("close", () => clearTimeout(watchdog));
   });
   try {
@@ -720,18 +767,48 @@ test("SEA retries a stalled first payload under restricted PATH", { skip: !targe
 test("SEA retries after an Anthropic SSE heartbeat with no payload", { skip: !targetExe },
   () => checkAnthropicTimeout({ exe: targetExe, heartbeat: true }));
 
-function writeReadTool(res, body, file) {
+function writeToolCall(res, body, name, id, input) {
   res.writeHead(200, { "content-type": "text/event-stream" });
   for (const event of [
     { type: "message_start", message: { id: "msg_tool", type: "message", role: "assistant", model: body.model, content: [], usage: { input_tokens: 8, output_tokens: 1 } } },
-    { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "read_probe", name: "Read", input: {} } },
-    { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify({ file_path: file }) } },
+    { type: "content_block_start", index: 0, content_block: { type: "tool_use", id, name, input: {} } },
+    { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify(input) } },
     { type: "content_block_stop", index: 0 },
     { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 8 } },
     { type: "message_stop" }
   ]) res.write("event: " + event.type + "\ndata: " + JSON.stringify(event) + "\n\n");
   res.end();
 }
+
+test("Glob returns separate matching filenames with the 1.2.7 type filter and no rg on PATH", async () => {
+  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "slim-glob-")));
+  const cwd = path.join(tmp, "work");
+  fs.mkdirSync(path.join(cwd, "src"), { recursive: true });
+  for (const file of ["first.ts", "src/second.ts", "src/unrelated.md"]) fs.writeFileSync(path.join(cwd, file), "");
+  const mock = await withMockServer((_req, res, body, attempt) => {
+    if (attempt === 1) return writeToolCall(res, body, "Glob", "glob_probe", { pattern: "**/*.ts" });
+    writeAnthropicSseOk(res, "GLOB_OK");
+  });
+  try {
+    const env = makeIsolatedEnv(tmp, {
+      PATH: process.platform === "win32" ? path.join(process.env.SystemRoot, "System32") : "/usr/bin:/bin",
+      QODER_CLI_GLOB_NO_IGNORE: "false",
+      ANTHROPIC_BASE_URL: mock.baseUrl, ANTHROPIC_API_KEY: "sk-local-glob", ANTHROPIC_MODEL: "claude-sonnet-4-5"
+    });
+    const result = await runCli(["-p", "--dangerously-skip-permissions", "find TypeScript files"], { cwd, env });
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, /GLOB_OK/);
+    const reply = mock.requests[1].body.messages.at(-1).content.find(c => c.tool_use_id === "glob_probe");
+    assert.notEqual(reply.is_error, true);
+    const content = JSON.stringify(reply.content);
+    assert.match(content, /first\.ts/);
+    assert.match(content, /second\.ts/);
+    assert.doesNotMatch(content, /unrelated\.md/);
+  } finally {
+    await mock.close();
+    cleanRmSync(tmp);
+  }
+});
 
 if (process.platform === "win32" && targetExe) {
   test("Windows ConPTY local setup guidance without credentials", async () => {
@@ -769,7 +846,7 @@ if (process.platform === "win32" && targetExe) {
           return reply(res, "NEW_CONVERSATION_OK");
         }
         chats++;
-        if (provider === "anthropic" && chats === 2) return writeReadTool(res, body, file);
+        if (provider === "anthropic" && chats === 2) return writeToolCall(res, body, "Read", "read_probe", { file_path: file });
         reply(res, chats === 1 ? "TUI_REPLY_OK" : "你好世界 TUI_CHINESE_OK", chats > 2 ? 16200 : 5000);
       });
       try {
@@ -835,7 +912,8 @@ if (process.platform === "win32" && targetExe) {
         } else {
           checkSession(mock.requests);
         }
-        assert.doesNotMatch(screen, /�|256-color support not detected|TERM=dumb/);
+        const badText = screen.match(/.{0,40}(?:�|256-color support not detected|TERM=dumb).{0,40}/u);
+        assert.equal(badText?.[0], undefined, "unexpected ConPTY text: " + badText?.[0]);
         assert.ok(JSON.stringify(messages[1].body).includes("你好世界"));
         if (provider === "anthropic") assert.match(JSON.stringify(messages[2].body.messages.at(-1)), /CONPTY_CONTENT/);
       } finally {
@@ -862,7 +940,7 @@ test("SEA Anthropic Read roundtrip and non-retryable HTTP 400", { skip: !targetE
       return;
     }
     if (attempt !== 1) return writeAnthropicSseOk(res, "TOOL_ROUNDTRIP_OK");
-    writeReadTool(res, body, file);
+    writeToolCall(res, body, "Read", "read_probe", { file_path: file });
   });
   try {
     const env = makeIsolatedEnv(home, {
@@ -927,7 +1005,7 @@ test("Standalone SEA binary in clean temp dir under restricted PATH", { skip: !t
 
     const v = await runCli(["--version"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
     assert.equal(v.code, 0, v.stderr);
-    assert.equal(v.stdout.trim(), "slim-qoder 1.2.6-slim.1");
+    assert.equal(v.stdout.trim(), "slim-qoder 1.2.7-slim.1");
 
     const h = await runCli(["--help"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
     assert.equal(h.code, 0, h.stderr);
