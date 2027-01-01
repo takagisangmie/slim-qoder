@@ -96,8 +96,8 @@
     process.env.COLORTERM ||= "truecolor";
   }
 
-  const VERSION = "1.2.7-slim.1";
-  const DISPLAY_VERSION = "slim-qoder 1.2.7-slim.1";
+  const VERSION = "1.2.9-slim.1";
+  const DISPLAY_VERSION = "slim-qoder 1.2.9-slim.1";
   const DEFAULT_CONTEXT_WINDOW = 500000;
   const DEFAULT_MAX_TOKENS = 131072;
 
@@ -866,7 +866,7 @@
   function findDevBundleDir() {
     if (runningInSea) return null;
     const candidates = [
-      path.resolve(__dirname, "..", ".build", "upstream", "1.2.7", "package", "bundle"),
+      path.resolve(__dirname, "..", ".build", "upstream", "1.2.9", "package", "bundle"),
       process.env.SLIM_QODER_UPSTREAM_DIR,
       path.resolve(__dirname, "..", ".build", "upstream", "package", "bundle")
     ].filter(Boolean);

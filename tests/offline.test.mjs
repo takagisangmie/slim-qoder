@@ -194,11 +194,11 @@ function writeResponsesSseOk(res, text) {
 test("CJS bundle --version and --help", async () => {
   const v1 = await runCli(["--version"]);
   assert.equal(v1.code, 0, v1.stderr);
-  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.7-slim.1");
+  assert.equal(v1.stdout.trim(), "slim-qoder 1.2.9-slim.1");
 
   const v2 = await runCli(["-version"]);
   assert.equal(v2.code, 0, v2.stderr);
-  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.7-slim.1");
+  assert.equal(v2.stdout.trim(), "slim-qoder 1.2.9-slim.1");
 
   const h = await runCli(["--help"]);
   assert.equal(h.code, 0, h.stderr);
@@ -220,7 +220,7 @@ test("CJS assets resolve from the pinned npm extraction on clean and previously 
     const shim = path.join(tmp, "dist", "shim.cjs");
     fs.mkdirSync(path.dirname(shim));
     fs.copyFileSync(path.join(repoRoot, "src", "runtime-shim.cjs"), shim);
-    for (const bundle of [pinned, legacy]) {
+    for (const bundle of [pinned, path.join(cache, "1.2.7", "package", "bundle"), legacy]) {
       for (const dir of ["builtin", "qoder", "pdfium"]) fs.mkdirSync(path.join(bundle, dir), { recursive: true });
       for (const file of ["builtin/SKILL.md", "qoder/SKILL.md", "codemode-worker.mjs", "pdfium/pdfium.esm.wasm"]) {
         fs.writeFileSync(path.join(bundle, file), version);
@@ -237,7 +237,8 @@ test("CJS assets resolve from the pinned npm extraction on clean and previously 
         for (const [prefix, dir] of [["packages/core/src/skills/builtin", "builtin"], ["packages/qoder/skills", "qoder"]]) {
           assert.deepEqual(api.listAssets(prefix), [{ key: prefix + "/SKILL.md", absPath: path.join(expected, dir, "SKILL.md") }]);
         }
-      `], { prefixArgs: [], cwd: tmp, env: makeIsolatedEnv(tmp) });
+      `], { prefixArgs: [], cwd: tmp, env: makeIsolatedEnv(tmp,
+        bundle === legacy ? { SLIM_QODER_UPSTREAM_DIR: legacy } : {}) });
       assert.equal(result.code, 0, result.stderr);
     }
   } finally {
@@ -245,9 +246,17 @@ test("CJS assets resolve from the pinned npm extraction on clean and previously 
   }
 });
 
+test("Both custom provider timeout defaults introduced in 1.2.8 stay at 600 seconds", () => {
+  const source = fs.readFileSync(bundlePath, "utf8");
+  const defaults = source.match(/APA\(e\.firstPayloadTimeoutMs,([\w$]+)\),C=APA\(e\.streamIdleTimeoutMs,([\w$]+)\)/);
+  assert.ok(defaults, "missing custom provider timeout parsing");
+  assert.notEqual(defaults[1], defaults[2]);
+  assert.ok(source.includes(`,${defaults[1]}=600000,${defaults[2]}=600000,`));
+});
+
 test("Windows clip.exe sync and async copies send BOM-prefixed UTF-16LE without touching the clipboard", async () => {
   // Run the generated adapter with both process launchers replaced by spies.
-  const adapter = fs.readFileSync(bundlePath, "utf8").match(/G3g=(\{async copy\(A\).*?\}),PYo=G3g/);
+  const adapter = fs.readFileSync(bundlePath, "utf8").match(/t_g=(\{async copy\(A\).*?\}),Q4o=t_g/);
   assert.ok(adapter, "missing bundled clip.exe adapter");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "slim-clipboard-"));
   try {
@@ -262,7 +271,7 @@ test("Windows clip.exe sync and async copies send BOM-prefixed UTF-16LE without 
         assert.equal(options.windowsHide, true);
         calls.push(options.input);
       }
-      const _F = capture, $F = capture;
+      const eT = capture, tT = capture;
       const clipboard = ${adapter[1]};
       (async () => {
         for (const text of ["我查看了 runs/ 下的 207 份 report.json → 1,792 去重", "A\\r\\n中文 🚀", ""]) {
@@ -780,7 +789,7 @@ function writeToolCall(res, body, name, id, input) {
   res.end();
 }
 
-test("Glob returns separate matching filenames with the 1.2.7 type filter and no rg on PATH", async () => {
+test("Glob returns separate matching filenames with the 1.2.9 type filter and no rg on PATH", async () => {
   const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "slim-glob-")));
   const cwd = path.join(tmp, "work");
   fs.mkdirSync(path.join(cwd, "src"), { recursive: true });
@@ -1005,7 +1014,7 @@ test("Standalone SEA binary in clean temp dir under restricted PATH", { skip: !t
 
     const v = await runCli(["--version"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
     assert.equal(v.code, 0, v.stderr);
-    assert.equal(v.stdout.trim(), "slim-qoder 1.2.7-slim.1");
+    assert.equal(v.stdout.trim(), "slim-qoder 1.2.9-slim.1");
 
     const h = await runCli(["--help"], { cwd: workDir, env: restrictedEnv, exe: targetExe, prefixArgs: [] });
     assert.equal(h.code, 0, h.stderr);
